@@ -21,7 +21,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch SHA-256 repos; plain clone detects the object format
+      - run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
