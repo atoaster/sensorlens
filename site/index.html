@@ -639,7 +639,10 @@ function figure(ctx, type, w, h){
     ctx.beginPath(); ctx.roundRect(0, 0.16*h, w, 0.4*h, w*0.25); ctx.fill();
     ctx.fillRect(w*0.12, 0.55*h, w*0.36, 0.45*h); ctx.fillRect(w*0.52, 0.55*h, w*0.36, 0.45*h);
   } else if (type === 'face'){
-    const skin = '#e2b597', hair = '#4a3426', lw = v => Math.max(v, 0.3);
+    const skin = '#e2b597', hair = '#4a3426', lw = v => Math.max(v, 0.3), H = h;
+    h *= 0.78;   // head uses the top 78% of the box so it isn't stretched; neck and shoulders fill the rest
+    ctx.fillStyle = '#d6a88a'; ctx.fillRect(.36*w, .7*h, .28*w, H-.7*h);                                       // neck
+    ctx.fillStyle = '#3d5a80'; ctx.beginPath(); ctx.ellipse(.5*w, 1.12*H, .62*w, .26*H, 0, 0, 2*Math.PI); ctx.fill();  // shoulders
     const ell = (x,y,rx,ry,c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x*w,y*h,rx*w,ry*h,0,0,2*Math.PI); ctx.fill(); };
     const P = (pts, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(pts[0][0]*w, pts[0][1]*h);
       for (const q of pts.slice(1)) q.length === 4 ? ctx.quadraticCurveTo(q[0]*w,q[1]*h,q[2]*w,q[3]*h) : q.length === 6 ? ctx.bezierCurveTo(q[0]*w,q[1]*h,q[2]*w,q[3]*h,q[4]*w,q[5]*h) : ctx.lineTo(q[0]*w,q[1]*h);
