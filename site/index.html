@@ -43,7 +43,8 @@ button.active{background:var(--accent);border-color:var(--accent);color:#fff}
 .wheel::-webkit-scrollbar{display:none}
 .track{display:flex;width:max-content;padding:0 calc(50% - 30px)}
 .wheel:focus-visible{outline:2px solid var(--accent)}
-.wheel span{flex:0 0 60px;line-height:34px;text-align:center;scroll-snap-align:center;color:var(--muted);font-variant-numeric:tabular-nums;cursor:pointer}
+.wheel{cursor:grab;user-select:none}
+.wheel span{flex:0 0 60px;line-height:34px;text-align:center;scroll-snap-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
 .wheel span.on{color:var(--ink);font-weight:650}
 .unit{color:var(--muted);font-weight:400}
 input[disabled]{opacity:.45}
@@ -291,7 +292,16 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   }, 80); });
   // mouse users: vertical wheel steps one value; click a value to jump to it
   w.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)){ e.preventDefault(); w.scrollBy({left:Math.sign(e.deltaY)*IW}); } }, {passive:false});
-  w.addEventListener('click', e => { const i = [...tr.children].indexOf(e.target); if (i >= 0) w.scrollTo({left:i*IW, behavior:'smooth'}); });
+  // mouse drag (touch scrolls natively); snapping is paused while dragging, then the nearest value is centred
+  let drag = null, moved = false;
+  w.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return;
+    drag = {x:e.clientX, l:w.scrollLeft}; moved = false; w.style.scrollSnapType = 'none'; w.setPointerCapture(e.pointerId); });
+  w.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 3) moved = true; w.scrollLeft = drag.l - dx; });
+  const endDrag = () => { if (!drag) return; drag = null; w.style.scrollSnapType = '';
+    w.scrollTo({left:Math.round(w.scrollLeft/IW)*IW, behavior:'smooth'}); };
+  w.addEventListener('pointerup', endDrag); w.addEventListener('pointercancel', endDrag);
+  w.addEventListener('click', e => { if (moved) return; const i = [...tr.children].indexOf(e.target); if (i >= 0) w.scrollTo({left:i*IW, behavior:'smooth'}); });
   dec.addEventListener('click', () => w.scrollBy({left:-IW, behavior:'smooth'}));
   inc.addEventListener('click', () => w.scrollBy({left:IW, behavior:'smooth'}));
   refs[key] = set; set(S[key]);
@@ -631,10 +641,12 @@ function figure(ctx, type, w, h){
   } else if (type === 'face'){
     const skin = '#e2b597', hair = '#4a3426', lw = v => Math.max(v, 0.3);
     const ell = (x,y,rx,ry,c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x*w,y*h,rx*w,ry*h,0,0,2*Math.PI); ctx.fill(); };
-    ell(.5,.36,.49,.35,hair);                                     // hair behind
-    ell(.07,.5,.06,.09,'#d3a383'); ell(.93,.5,.06,.09,'#d3a383'); // ears
-    ell(.5,.54,.42,.45,skin);                                     // face
-    ell(.5,.2,.44,.14,hair);                                      // fringe
+    const P = (pts, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(pts[0][0]*w, pts[0][1]*h);
+      for (const q of pts.slice(1)) q.length === 4 ? ctx.quadraticCurveTo(q[0]*w,q[1]*h,q[2]*w,q[3]*h) : q.length === 6 ? ctx.bezierCurveTo(q[0]*w,q[1]*h,q[2]*w,q[3]*h,q[4]*w,q[5]*h) : ctx.lineTo(q[0]*w,q[1]*h);
+      ctx.closePath(); ctx.fill(); };
+    ell(.08,.5,.055,.085,'#d3a383'); ell(.92,.5,.055,.085,'#d3a383'); // ears
+    P([[.12,.42],[.06,.0,.94,.0,.88,.42],[.87,.62],[.86,.8,.7,.89],[.6,.95],[.5,.99,.4,.95],[.3,.89],[.14,.8,.13,.62]], skin);  // face, defined jaw
+    P([[.1,.44],[-.02,-.12,1.02,-.12,.9,.44],[.88,.34],[.74,.22,.42,.27],[.24,.27,.12,.35]], hair);  // short cut, side-swept
     ctx.strokeStyle = hair; ctx.lineCap = 'round'; ctx.lineWidth = lw(.022*h);
     ctx.beginPath(); ctx.moveTo(.24*w,.41*h); ctx.quadraticCurveTo(.33*w,.37*h,.42*w,.4*h);
     ctx.moveTo(.58*w,.4*h); ctx.quadraticCurveTo(.67*w,.37*h,.76*w,.41*h); ctx.stroke();  // brows
