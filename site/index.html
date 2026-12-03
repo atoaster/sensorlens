@@ -142,8 +142,8 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
 
   <section class="panel">
     <h3>Lens and sensor</h3>
-    <p class="sub">Light from a distant point meets at the sensor. Focal length is the lens-to-sensor distance. Thin lens, seen from above, to scale.</p>
-    <canvas id="lens" width="900" height="300" role="img" aria-label="Parallel light bent by the lens to a point on the sensor. The focal length is the distance from the lens to the sensor."></canvas>
+    <p class="sub">Light from a distant point meets at the sensor. Focal length is the lens-to-sensor distance; F-number is focal length ÷ aperture (the lens opening). Thin lens, seen from above, to scale.</p>
+    <canvas id="lens" width="900" height="300" role="img" aria-label="Parallel light bent by the lens to a point on the sensor. The focal length is the distance from the lens to the sensor. The aperture is the width of the lens opening."></canvas>
   </section>
 
   <section class="panel">
@@ -291,12 +291,11 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
     if (i === vals.length || Math.abs(vals[i]-v) > 1e-9){ vals.splice(i,0,v); tr.insertBefore(item(v), tr.children[i]); if (shown >= i) shown++; }
     mark(i); w.scrollLeft = i*IW;
   };
-  w.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => {
+  w.addEventListener('scroll', () => {
     const i = Math.max(0, Math.min(vals.length-1, Math.round(w.scrollLeft/IW)));
-    if (Math.abs(w.scrollLeft - i*IW) > 1) w.scrollTo({left:i*IW, behavior:'smooth'});   // never rest between values
-    if (i === shown) return;
-    mark(i); S[key] = vals[i]; w.dispatchEvent(new Event('input')); update();
-  }, 80); });
+    if (i !== shown){ mark(i); S[key] = vals[i]; w.dispatchEvent(new Event('input')); update(); }   // live: the views follow the wheel while it is still moving
+    clearTimeout(t); t = setTimeout(() => { if (Math.abs(w.scrollLeft - i*IW) > 1) w.scrollTo({left:i*IW, behavior:'smooth'}); }, 80);   // never rest between values
+  });
   // mouse users: vertical wheel steps one value; click a value to jump to it
   w.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)){ e.preventDefault(); w.scrollBy({left:Math.sign(e.deltaY)*IW}); } }, {passive:false});
   // tap/click a value to centre it; mouse can also drag (touch scrolls natively, which fires pointercancel)
@@ -655,7 +654,7 @@ function drawLensFrame(A){
   const cy = (H-40)/2, xs = 70, xl = xs + A.f*sc, hs = A.w/2*sc, hl = ap/2*sc, yd = H-34;   // same way round as the top-down view: sensor left, scene right
   ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xs,cy); ctx.lineTo(W,cy); ctx.stroke();   // optical axis
   ctx.strokeStyle = acc2; ctx.lineWidth = 1.5; ctx.beginPath();   // parallel rays in, bent to the focal point
-  for (const u of [-.85,-.42,0,.42,.85]){ ctx.moveTo(W, cy+u*hl); ctx.lineTo(xl, cy+u*hl); ctx.lineTo(xs, cy); }
+  for (const u of hl > 14 ? [-.85,-.42,0,.42,.85] : [-.85,0,.85]){ ctx.moveTo(W, cy+u*hl); ctx.lineTo(xl, cy+u*hl); ctx.lineTo(xs, cy); }   // fewer rays through a small opening, so they stay separate lines
   ctx.globalAlpha = .3; ctx.stroke(); ctx.globalAlpha = 1;
   ctx.setLineDash([10,8]); ctx.lineDashOffset = -performance.now()/25 % 18; ctx.stroke(); ctx.setLineDash([]);   // dashes march toward the sensor
   const b = hl*.35 + 3;
@@ -664,14 +663,21 @@ function drawLensFrame(A){
   ctx.fillStyle = ink; ctx.fillRect(xs-6, cy-hs, 6, 2*hs);
   ctx.fillStyle = acc2; ctx.beginPath(); ctx.arc(xs,cy,3.5,0,2*Math.PI); ctx.fill();
   ctx.strokeStyle = muted; ctx.lineWidth = 1; ctx.beginPath();   // dimension line between the lens and sensor planes
-  ctx.moveTo(xs,cy+hs+4); ctx.lineTo(xs,yd+6); ctx.moveTo(xl,cy+hl+4); ctx.lineTo(xl,yd+6); ctx.stroke();
+  ctx.moveTo(xs,cy+hs+4); ctx.lineTo(xs,yd+6); ctx.moveTo(xl,cy+hl+4); ctx.lineTo(xl,yd+6);
+  for (const y of [cy-hl, cy+hl]){ ctx.moveTo(xl+4,y); ctx.lineTo(xl+b/2+22,y); }
+  ctx.stroke();
   ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xs,yd); ctx.lineTo(xl,yd); ctx.stroke();
   for (const [x,d] of [[xs,7],[xl,-7]]){ ctx.beginPath(); ctx.moveTo(x,yd); ctx.lineTo(x+d,yd-4); ctx.lineTo(x+d,yd+4); ctx.fill(); }
+  const xa = xl + b/2 + 16, a = Math.min(7, hl);   // aperture: the lens opening, measured beside the lens
+  ctx.beginPath(); ctx.moveTo(xa,cy-hl); ctx.lineTo(xa,cy+hl); ctx.stroke();
+  for (const [y,d] of [[cy-hl,a],[cy+hl,-a]]){ ctx.beginPath(); ctx.moveTo(xa,y); ctx.lineTo(xa-4,y+d); ctx.lineTo(xa+4,y+d); ctx.fill(); }
   ctx.font = '12px system-ui,sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = muted;
   ctx.textAlign = 'right'; ctx.fillText('sensor', xs-12, cy);
-  ctx.textAlign = 'center'; ctx.fillText('lens', xl, cy-hl-10);
-  const lab = 'focal length '+S.f+' mm'; ctx.font = 'bold 13px system-ui,sans-serif'; ctx.fillStyle = ink;
+  ctx.textAlign = 'left'; ctx.fillText('lens', xl+6, cy+hl+12);
+  ctx.textAlign = 'center'; ctx.font = 'bold 13px system-ui,sans-serif'; ctx.fillStyle = ink;
+  const lab = 'focal length '+S.f+' mm', labA = 'aperture '+fx(S.f/S.N,2)+' mm = f/'+fx(S.N,1), tw = ctx.measureText(labA).width/2;
   ctx.fillText(lab, Math.max((xs+xl)/2, ctx.measureText(lab).width/2+4), yd+16);
+  ctx.fillText(labA, Math.min(Math.max(xl, xs+8+tw), W-4-tw), cy-hl-10);   // kept clear of the sensor and the canvas edge
 }
 
 /* ---------- sensor and image circle ---------- */
