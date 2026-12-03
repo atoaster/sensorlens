@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensor + lens explorer</title>
+<style>
+:root{
+  --bg:#f4f6f8; --panel:#ffffff; --ink:#1b2430; --muted:#5d6877; --line:#d9dee5;
+  --accent:#0b6bcb; --accent2:#d9480f; --good:#2b8a3e; --warn:#c92a2a; --lit:#dbe9fa; --dark:#2a2f38;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#14171c; --panel:#1d2128; --ink:#e6e9ee; --muted:#9aa4b2; --line:#303744;
+    --accent:#5aa9ff; --accent2:#ff922b; --good:#69db7c; --warn:#ff6b6b; --lit:#27415f; --dark:#0c0e11; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{max-width:1400px;margin:0 auto;padding:18px 16px 0}
+h1{margin:0 0 4px;font-size:22px}
+header p{margin:0;color:var(--muted);max-width:900px}
+.layout{display:grid;grid-template-columns:350px 1fr;gap:16px;max-width:1400px;margin:0 auto;padding:16px}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}}
+aside{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+@media(max-width:1000px){aside{position:static;max-height:none}}
+aside h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px;border-top:1px solid var(--line);padding-top:12px}
+aside h2:first-child{margin-top:0;border-top:0;padding-top:0}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.pg{flex-basis:100%;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:6px 0 0}
+#cmp tr[data-i]{cursor:pointer}
+#cmp tr[data-i]:hover{background:var(--bg)}
+#cmp tr.act{font-weight:700;background:var(--lit)}
+.tw{overflow-x:auto}
+button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.ctrl{margin:0 0 12px}
+.lbl{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lbl label{font-weight:600}
+.num input{width:74px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:2px 5px;text-align:right}
+.unit{color:var(--muted);display:inline-block;min-width:22px}
+input[type=range]{width:100%;margin:4px 0 0;accent-color:var(--accent)}
+input[disabled]{opacity:.45}
+select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;width:100%}
+.help{color:var(--muted);font-size:12px;margin-top:2px}
+.chk{display:flex;gap:6px;align-items:center;margin:0 0 10px}
+section.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+section.panel h3{margin:0 0 8px;font-size:15px}
+.sub{color:var(--muted);font-size:12.5px;margin:0 0 8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card .k{font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.card .v{font-size:20px;font-weight:650;margin:2px 0}
+.card .s{font-size:12px;color:var(--muted)}
+.card.bad .v{color:var(--warn)} .card.ok .v{color:var(--good)}
+canvas{width:100%;height:auto;display:block;border-radius:6px;background:var(--bg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:720px){.two{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);margin-top:4px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);font-size:13px}
+th{color:var(--muted);font-weight:600}
+details{border-top:1px solid var(--line);padding:8px 0}
+details:first-of-type{border-top:0}
+summary{cursor:pointer;font-weight:600}
+details p,details ul{margin:6px 0 2px;color:var(--ink)}
+code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:12.5px}
+.legend span{display:inline-block;margin-right:14px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sensor + lens explorer</h1>
+  <p>Choose the camera sensor and a lens on the left and every view updates. Sensor size is calculated from the pixel count and pixel pitch. Everything is compared against a reference lens, which you can change. The geometry (field of view, pixels on target, depth of field) uses standard thin-lens formulas. The sharpness model is illustrative.</p>
+</header>
+
+<div class="layout">
+<aside id="controls">
+  <h2>Lens presets (typical values)</h2>
+  <div class="presets" id="presets"></div>
+  <div class="help" id="presetNote"></div>
+
+  <h2>Lens</h2>
+  <div id="lensCtrls"></div>
+
+  <h2>Camera / sensor</h2>
+  <div class="ctrl"><div class="lbl"><label for="sensorSel">Camera</label></div><select id="sensorSel"></select><div class="help" id="sensorNote"></div></div>
+  <div id="sensorCtrls"></div>
+  <div class="help" id="sensorInfo"></div>
+
+  <h2>Target and focus</h2>
+  <div class="ctrl"><div class="lbl"><label for="target">Target</label></div>
+    <select id="target"></select></div>
+  <div id="targetCtrls"></div>
+  <div id="focusCtrls"></div>
+  <button id="setRef" type="button">Use selected lens as reference</button>
+  <button id="reset" type="button">Reset everything</button>
+</aside>
+
+<main>
+  <section class="panel">
+    <h3>Key numbers: selected lens versus the reference lens (<span class="referenceName"></span>)</h3>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="panel">
+    <h3>Top-down view (0 to 20 m): how far and how wide you can see</h3>
+    <p class="sub">Camera on the left looking right. Wedges show the horizontal field of view. Drag the orange handle left or right to move the target; everything updates as you drag. This view is fixed at 0 to 20 m; for a target farther than that, use the distance slider and the handle waits at the right edge. Coloured ticks on the centre line mark the distances where the target reaches each DORI pixel density. The green band is the depth of field.</p>
+    <canvas id="top" width="900" height="420"></canvas>
+    <div class="legend" style="margin-top:6px">
+      <span><i style="background:var(--accent);opacity:.5"></i>Selected lens</span>
+      <span><i style="background:var(--muted);opacity:.4"></i>Reference lens</span>
+      <span><i style="background:var(--good);opacity:.4"></i>In focus (depth of field)</span>
+      <span><i style="background:var(--accent2)"></i>Target and view width at that distance</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3>What the camera frame looks like</h3>
+    <p class="sub">Same scene, same camera position, both lenses. The red person is your target at the chosen distance. Grey people stand at 10 to 220 m. For targets closer than 8 m the camera sits at 1.7 m and the ground grid is 0.5 m wide; otherwise the camera is at 3 m with a 5 m by 10 m grid. Straight lines bend when you add distortion, and the corners go black when the image circle is too small.</p>
+    <div class="two">
+      <div><canvas id="sceneReference" width="640" height="360"></canvas><div class="cap" id="capReference"></div></div>
+      <div><canvas id="sceneSel" width="640" height="360"></canvas><div class="cap" id="capSel"></div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3>Pixels on the target</h3>
+    <p class="sub">The target drawn at the exact number of sensor pixels it covers, then magnified without smoothing. Blur from diffraction, lens resolution and focus (the target's distance from the focus setting plus any focus error) is applied. The reference lens is focused at the same distance.</p>
+    <div class="two">
+      <div><canvas id="tgtReference" width="440" height="330"></canvas><div class="cap" id="capTReference"></div></div>
+      <div><canvas id="tgtSel" width="440" height="330"></canvas><div class="cap" id="capTSel"></div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3>Sensor and image circle</h3>
+    <p class="sub">The lens projects a circle of light. Only the part of the sensor inside the circle gets an image. This is why a lens made for a smaller sensor "loses" megapixels: the pixels are still there, but the corners are dark.</p>
+    <div class="two">
+      <div><canvas id="sensor" width="520" height="340"></canvas></div>
+      <div>
+        <div class="cards" id="sensorCards" style="grid-template-columns:1fr"></div>
+        <div style="margin-top:8px" class="legend" id="fmtBtns"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3>Every lens side by side at your target distance</h3>
+    <p class="sub">Uses the target type, target size, distance and focus distance set on the left. Click a row to load that lens. "Sensor lit" below 100% means dark corners. "Eff. MP" includes the focus blur when the target is not at the focus distance. Preset values are typical for each kind of lens, not measurements of a specific product.</p>
+    <div class="tw"><table id="cmp"></table></div>
+  </section>
+
+  <section class="panel">
+    <h3>DORI pixel-density guide</h3>
+    <p class="sub">DORI (Detect, Observe, Recognise, Identify) is a common CCTV guideline: 25, 62.5, 125 and 250 horizontal pixels per metre at the target. Distances use the pixel density across the target, assuming it faces the camera.</p>
+    <table id="dori"></table>
+  </section>
+
+  <section class="panel">
+    <h3>What each parameter does</h3>
+    <details open><summary>Focal length (mm)</summary>
+      <p>Sets the field of view. Horizontal FOV = 2 × atan(sensor width / 2 / f). Doubling the focal length halves the width of the scene and doubles the number of pixels on any object. Distance range scales in direct proportion to f.</p></details>
+    <details><summary>Choosing a lens for sharp faces</summary>
+      <p>Pick the target type "Face" on the left (16 cm × 23 cm). Face width in pixels ≈ 80 × focal length (mm) ÷ distance (m) with 2.0 µm pixels (for another sensor, multiply by 2.0 ÷ its pixel pitch), so with 2.0 µm pixels a face is 80 px wide at a distance in metres equal to the focal length in mm. Choose the longest focal length whose view still covers the area where faces appear, and focus on the spot where they will be. Long lenses have shallow depth of field, so check the "In focus" column in the comparison table.</p></details>
+    <details><summary>F-number (aperture)</summary>
+      <p>F-number = focal length / entrance pupil diameter. A lower number lets in more light (each full stop of f/1.4, 2, 2.8, 4 halves the light) but the lens is harder to make sharp. A higher number brings more depth of field, but diffraction softens the image. With 2.0 µm pixels, diffraction starts to cost resolution above about f/4.</p></details>
+    <details><summary>Image circle and format rating</summary>
+      <p>The lens must project a circle at least as large as the sensor diagonal (shown in the Sensor size card). Look for a rating of 1/1.8" or larger. A smaller circle gives dark corners and lost usable pixels. Nominal diagonals are approximate: 1/3" ≈ 6.0, 1/2.7" ≈ 6.7, 1/2.3" ≈ 7.7, 1/2" ≈ 8.0, 1/1.8" ≈ 8.9, 1/1.2" ≈ 13.4 mm.</p></details>
+    <details><summary>Distortion</summary>
+      <p>Negative values are barrel distortion (straight lines bow outward, typical for wide lenses). Positive values are pincushion. The slider is the percentage error at the frame corner. Low distortion matters for measurement and AI models trained on undistorted images. Long lenses are usually closer to 0%.</p></details>
+    <details><summary>Lens resolution rating (MP) and MTF</summary>
+      <p>MTF measures how much contrast survives at a given detail size. The model multiplies diffraction, lens and defocus MTF at the sensor's pixel limit. "Effective resolution" is the detail level where total MTF falls to 30%, capped at the sensor's pixel count. A 2MP-rated lens on an 8MP sensor will not look sharp however many pixels the sensor has.</p></details>
+    <details><summary>Defocus</summary>
+      <p>M12 lenses are focused by screwing them in and then locking them. A small error turns each point into a blur disc. The slider is the disc diameter on the sensor in µm. Anything above about 1.5 × the pixel pitch visibly softens the image.</p></details>
+    <details><summary>Focus distance and depth of field</summary>
+      <p>Hyperfocal distance H = f² / (N × c) + f, with c (the acceptable blur) set to 2 pixels. Focused at distance s, everything from s(H−f)/(H+s−2f) to s(H−f)/(H−s) is acceptably sharp. Longer focal lengths have much shallower depth of field, so focus carefully. Focus is set once, so the target blurs as it moves away from that distance.</p></details>
+    <details><summary>Pixel pitch (µm)</summary>
+      <p>Pixel pitch sets pixel size, and together with the pixel count it sets the sensor size. Smaller pixels see finer detail but gather less light each. Datasheet pitches are often rounded, so real fields of view can differ by a few percent from the numbers here.</p></details>
+    <details><summary>Mount, back focal distance and IR filter (not modelled)</summary>
+      <ul>
+        <li>M12 x 0.5 lenses focus by thread travel, so the lens's back focal length must fit the camera's lens holder.</li>
+        <li>Common small-camera mounts are M12 x 0.5 (board lenses), CS-mount and C-mount. Each has a different flange distance, so lenses are not interchangeable without adapters.</li>
+        <li>Some lenses include a 650 nm IR-cut filter. If the camera already has a switchable IR-cut, choose a no-filter version so night mode still works.</li>
+        <li>The lens's chief ray angle should match the sensor's microlens design to avoid colour shading at the edges.</li>
+      </ul></details>
+  </section>
+</main>
+</div>
+
+<script>
+"use strict";
+const SENSOR_PX = {w:3840, h:2160};
+const STOCK = {f:2.8, N:2.0, k:-12, mp:8, defocus:0, circle:9.0};
+// Generic sensor formats with typical pixel counts and pitches (not specific products).
+const SENSORS = {
+  s14:{name:'1/4" · 8 MP · 1.12 µm', short:'1/4" 8 MP', w:3280, h:2464, pitch:1.12,
+    reference:{f:3.0, N:2.0, circle:4.6, k:-3, mp:8},
+    def:{f:4.0, N:2.0, circle:4.6, k:-2, mp:8},
+    note:'A small phone-style sensor: 3.67 × 2.76 mm. Tiny pixels give lots of detail per degree but gather little light each.'},
+  s28:{name:'1/2.8" · 2 MP · 2.9 µm', short:'1/2.8" 2 MP', w:1920, h:1080, pitch:2.9,
+    reference:{f:2.8, N:1.6, circle:6.4, k:-12, mp:2},
+    def:{f:6.0, N:1.6, circle:6.4, k:-2, mp:2},
+    note:'A typical 1080p security-camera sensor: 5.57 × 3.13 mm. Large pixels for low light, but few of them, so pixels on target drop quickly with distance.'},
+  s23:{name:'1/2.3" · 12 MP · 1.55 µm', short:'1/2.3" 12 MP', w:4000, h:3000, pitch:1.55,
+    reference:{f:4.0, N:2.0, circle:7.8, k:-5, mp:12},
+    def:{f:6.0, N:2.0, circle:7.8, k:-2, mp:12},
+    note:'A common compact / action-camera format: 6.2 × 4.65 mm, 4:3 aspect.'},
+  s18:{name:'1/1.8" · 8 MP · 2.0 µm', short:'1/1.8" 8 MP', w:3840, h:2160, pitch:2.0,
+    reference:{f:2.8, N:2.0, circle:9.0, k:-12, mp:8},
+    def:{f:6.0, N:2.4, circle:9.0, k:-1.5, mp:8},
+    note:'A 4K sensor common in machine-vision and embedded cameras: 7.68 × 4.32 mm (8.81 mm diagonal).'},
+  s1:{name:'1" · 20 MP · 2.4 µm', short:'1" 20 MP', w:5472, h:3648, pitch:2.4,
+    reference:{f:10, N:2.8, circle:16, k:-2, mp:20},
+    def:{f:16, N:2.8, circle:16, k:-0.5, mp:20},
+    note:'A large-format compact sensor: 13.1 × 8.76 mm. Small-format lens presets (9 mm circle) will leave dark corners here.'}
+};
+const DEFAULT_SENSOR = 's18';
+const DEF = {f:6.0, N:2.4, circle:9.0, k:-1.5, mp:8, defocus:0, pitch:2.0, resW:3840, resH:2160,
+             dist:2.5, target:'face', objW:0.16, objH:0.23, focus:2.5};
+const S = Object.assign({}, DEF);
+
+const TARGETS = {
+  person:{label:'Person (full body)', w:0.5, h:1.7},
+  face:{label:'Face', w:0.16, h:0.23},
+  plate:{label:'Licence plate', w:0.52, h:0.11},
+  vehicle:{label:'Car (side view)', w:4.5, h:1.5}
+};
+const TYP = 'Typical values for this kind of lens, not a specific product.';
+const PRESETS = [
+  {g:'Reference lens', name:'Reference lens', f:2.8, N:2.0, circle:9.0, k:-12, mp:8, note:''},
+  {g:'Small-format lenses (9 mm image circle)', name:'2.1 mm f/2.0 ultra-wide', f:2.1, N:2.0, circle:9.0, k:-22, mp:5,
+   note:'Very wide, with strong barrel distortion and modest sharpness. '+TYP},
+  {g:'Small-format lenses (9 mm image circle)', name:'3.6 mm f/2.0 wide', f:3.6, N:2.0, circle:9.0, k:-8, mp:8,
+   note:'A common general-purpose wide lens. '+TYP},
+  {g:'Small-format lenses (9 mm image circle)', name:'4.5 mm f/1.6 fast wide', f:4.5, N:1.6, circle:9.0, k:-4, mp:8,
+   note:'Bright aperture for low light, at the cost of depth of field. '+TYP},
+  {g:'Small-format lenses (9 mm image circle)', name:'6 mm f/2.4 normal', f:6, N:2.4, circle:9.0, k:-1.5, mp:8,
+   note:'A moderate field of view with low distortion. '+TYP},
+  {g:'Small-format lenses (9 mm image circle)', name:'8 mm f/2.8', f:8, N:2.8, circle:9.0, k:-1, mp:8,
+   note:'Short telephoto for small sensors. '+TYP},
+  {g:'Small-format lenses (9 mm image circle)', name:'12 mm f/2.8', f:12, N:2.8, circle:9.0, k:-0.5, mp:8,
+   note:'Narrow view; good for faces or plates at a distance. '+TYP},
+  {g:'Small-format lenses (9 mm image circle)', name:'16 mm f/2.8', f:16, N:2.8, circle:9.0, k:-0.2, mp:8,
+   note:'Telephoto; very shallow depth of field at close focus. '+TYP},
+  {g:'Small-format lenses (9 mm image circle)', name:'25 mm f/2.8', f:25, N:2.8, circle:9.0, k:-0.1, mp:8,
+   note:'Long telephoto; distortion is negligible. '+TYP},
+  {g:'Lenses for smaller sensors', name:'2.8 mm f/2.0 (1/3" circle)', f:2.8, N:2.0, circle:6.0, k:-12, mp:3,
+   note:'Made for a 1/3" sensor: on a larger sensor the corners go dark. '+TYP},
+  {g:'Lenses for smaller sensors', name:'6 mm f/1.8 (1/2.7" circle)', f:6, N:1.8, circle:6.7, k:-2, mp:5,
+   note:'Image circle and resolution rating suit a 1080p sensor, not a 4K one. '+TYP},
+  {g:'Large-format lenses (16 mm image circle)', name:'10 mm f/2.8 (1" circle)', f:10, N:2.8, circle:16, k:-2, mp:20,
+   note:'Covers a 1" sensor. On smaller sensors it simply crops the centre. '+TYP}
+];
+const FORMATS = [['1/4"',4.6],['1/2.9"',5.5],['1/3"',6.0],['1/2.7"',6.7],['1/2.3"',7.7],['1/2"',8.0],['1/1.8"',8.9],['1/1.2"',13.4]];
+const DORI = [['Detect',25,'#8a8f98'],['Observe',62.5,'#2b8a3e'],['Recognise',125,'#e8890c'],['Identify',250,'#c92a2a']];
+
+const $ = s => document.querySelector(s);
+const refs = {};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const rad = d => d*Math.PI/180, deg = r => r*180/Math.PI;
+const fx = (v,dp=1) => (v===Infinity ? '∞' : Number(v).toFixed(dp));
+const fl = m => (m>=10 ? m.toFixed(1) : m.toFixed(2));
+const viewAt = (fo,d) => fl(2*d*Math.tan(rad(fo.h/2)))+' × '+fl(2*d*Math.tan(rad(fo.v/2)))+' m';
+const fovTxt = fo => fx(fo.h)+'° × '+fx(fo.v)+'° ('+fx(fo.d)+'° diag)';
+
+/* ---------- controls ---------- */
+function addCtrl(parent,key,label,min,max,step,unit,opt={}){
+  const log = !!opt.log, dp = opt.dp ?? 2;
+  const d = document.createElement('div'); d.className = 'ctrl';
+  d.innerHTML = '<div class="lbl"><label for="r_'+key+'">'+label+'</label><span class="num">'+
+    '<input type="number" id="n_'+key+'" min="'+min+'" max="'+max+'" step="'+step+'"> '+
+    '<span class="unit">'+unit+'</span></span></div>'+
+    '<input type="range" id="r_'+key+'" '+(log?'min="0" max="1000" step="1"':'min="'+min+'" max="'+max+'" step="'+step+'"')+'>'+
+    (opt.help?'<div class="help">'+opt.help+'</div>':'');
+  parent.appendChild(d);
+  const r = d.querySelector('input[type=range]'), n = d.querySelector('input[type=number]');
+  const toS = v => log ? Math.round(1000*Math.log(v/min)/Math.log(max/min)) : v;
+  const fromS = s => log ? min*Math.pow(max/min, s/1000) : +s;
+  const rnd = v => +(+v).toFixed(dp);
+  const set = v => { S[key] = v; r.value = toS(v); n.value = rnd(v); };
+  r.addEventListener('input', () => { const v = rnd(fromS(r.value)); S[key] = v; n.value = v; update(); });
+  n.addEventListener('change', () => {
+    let v = parseFloat(n.value); if (isNaN(v)) v = S[key];
+    v = Math.min(max, Math.max(min, v)); set(v); update();
+  });
+  refs[key] = set; set(S[key]);
+}
+
+function buildPresetButtons(){
+  const pb = $('#presets'); pb.innerHTML = ''; let lastG = null;
+  PRESETS.forEach((p,i) => {
+    if (p.g !== lastG){ const h = document.createElement('div'); h.className = 'pg'; h.textContent = p.g; pb.appendChild(h); lastG = p.g; }
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name; b.dataset.i = i;
+    b.addEventListener('click', () => applyPreset(i));
+    pb.appendChild(b);
+  });
+}
+function applySensor(key){
+  const sn = SENSORS[key]; if (!sn) return;
+  refs.resW(sn.w); refs.resH(sn.h); refs.pitch(sn.pitch);
+  Object.assign(STOCK, sn.reference);
+  PRESETS[0] = Object.assign({g:'Reference lens', name:'Reference '+sn.reference.f+' mm f/'+sn.reference.N+' ('+sn.short+')', note:'The lens everything else is compared against. Use the button below to make the current lens the reference.'}, sn.reference);
+  buildPresetButtons();
+  const l = sn.def; refs.f(l.f); refs.N(l.N); refs.circle(l.circle); refs.k(l.k); refs.mp(l.mp);
+  $('#sensorSel').value = key; $('#sensorNote').textContent = sn.note;
+  update();
+}
+function applyPreset(i){
+  const p = PRESETS[i];
+  refs.f(p.f); refs.N(p.N); refs.circle(p.circle); refs.k(p.k); refs.mp(p.mp); update();
+}
+const isActive = p => p.f===S.f && p.N===S.N && p.circle===S.circle && p.k===S.k && p.mp===S.mp;
+function buildControls(){
+  const L = $('#lensCtrls');
+  addCtrl(L,'f','Focal length',2,25,0.05,'mm',{help:'Narrower view = longer focal length.'});
+  addCtrl(L,'N','F-number',1.2,8,0.1,'f/',{dp:1,help:'Lower = brighter, shallower depth of field.'});
+  addCtrl(L,'circle','Image circle diameter',3,14,0.1,'mm',{dp:1,help:'Must be at least the sensor diagonal.'});
+  addCtrl(L,'k','Distortion at corner',-25,5,0.05,'%',{help:'Negative = barrel, positive = pincushion.'});
+  addCtrl(L,'mp','Lens resolution rating',1,16,0.5,'MP',{dp:1,help:'What the lens can resolve, not the sensor.'});
+  addCtrl(L,'defocus','Focus error (blur disc)',0,20,0.5,'µm',{dp:1,help:'Extra error on top of the blur from target distance. 0 = lens focused exactly.'});
+  const SC = $('#sensorCtrls');
+  addCtrl(SC,'resW','Resolution width',320,8192,1,'px',{dp:0});
+  addCtrl(SC,'resH','Resolution height',240,6144,1,'px',{dp:0});
+  addCtrl(SC,'pitch','Pixel pitch',0.8,5,0.01,'µm',{help:'Width, height and pitch set the sensor size.'});
+  ['resW','resH','pitch'].forEach(k => ['#r_','#n_'].forEach(p => $(p+k).addEventListener('input', () => { $('#sensorSel').value = 'custom'; $('#sensorNote').textContent = 'Custom sensor: edit the width, height and pixel pitch below.'; })));
+  const ss = $('#sensorSel');
+  for (const k in SENSORS){ const o = document.createElement('option'); o.value = k; o.textContent = SENSORS[k].name; ss.appendChild(o); }
+  const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = 'Custom (edit below)'; ss.appendChild(oc);
+  ss.addEventListener('change', () => { if (ss.value !== 'custom') applySensor(ss.value); });
+  const sel = $('#target');
+  for (const k in TARGETS){ const o = document.createElement('option'); o.value = k; o.textContent = TARGETS[k].label; sel.appendChild(o); }
+  sel.value = S.target;
+  sel.addEventListener('change', () => {
+    const T = TARGETS[sel.value]; S.target = sel.value; refs.objW(T.w); refs.objH(T.h); update();
+  });
+  const T = $('#targetCtrls');
+  addCtrl(T,'dist','Target distance',0.5,300,0.1,'m',{log:true,dp:1});
+  addCtrl(T,'objW','Target width',0.05,6,0.01,'m');
+  addCtrl(T,'objH','Target height',0.05,6,0.01,'m');
+  addCtrl($('#focusCtrls'),'focus','Focus distance (set once on the lens)',0.5,300,0.1,'m',{log:true,dp:1,help:'The lens is focused once and left. Targets nearer or farther than the green band go soft.'});
+  buildPresetButtons();
+  $('#cmp').addEventListener('click', e => { if (e.target.closest('a')) return; const tr = e.target.closest('tr[data-i]'); if (tr) applyPreset(+tr.dataset.i); });
+  const fb = $('#fmtBtns'); fb.innerHTML = '<span>Set image circle to:</span>';
+  FORMATS.forEach(([n,d]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = n+' ('+d+' mm)';
+    b.addEventListener('click', () => { refs.circle(d); update(); });
+    fb.appendChild(b);
+  });
+  $('#setRef').addEventListener('click', () => {
+    for (const k of ['f','N','circle','k','mp']) STOCK[k] = S[k];
+    Object.assign(PRESETS[0], {f:S.f, N:S.N, circle:S.circle, k:S.k, mp:S.mp, name:'Reference '+S.f+' mm f/'+S.N});
+    buildPresetButtons(); update();
+  });
+  $('#reset').addEventListener('click', () => {
+    Object.assign(S, DEF); for (const k in refs) refs[k](S[k]);
+    $('#target').value = S.target; applySensor(DEFAULT_SENSOR);
+  });
+}
+
+/* ---------- optics model ---------- */
+function sensorDims(){
+  const p = S.pitch/1000;
+  const w = SENSOR_PX.w*p, h = SENSOR_PX.h*p;
+  return {p, w, h, d:Math.hypot(w,h)};
+}
+function fov(f, sd){
+  return {h:deg(2*Math.atan(sd.w/2/f)), v:deg(2*Math.atan(sd.h/2/f)), d:deg(2*Math.atan(sd.d/2/f))};
+}
+function sharpness(N, mp, defocusUm, sd, circle){
+  const nyq = 1/(2*sd.p), lam = 0.00055;
+  const mDiff = v => { const x = v*lam*N; return x>=1 ? 0 : 2/Math.PI*(Math.acos(x)-x*Math.sqrt(1-x*x)); };
+  const pl = Math.sqrt(0.4267*circle*circle/(mp*1e6)), nl = 1/(2*pl);
+  const mLens = v => Math.pow(0.5, (v/nl)*(v/nl));
+  const dd = defocusUm/1000;
+  const mDef = v => Math.exp(-Math.PI*Math.PI*dd*dd*v*v/8);
+  const tot = v => mDiff(v)*mLens(v)*mDef(v);
+  const mN = tot(nyq);
+  let eff = nyq;
+  if (mN < 0.3){ let lo = 0, hi = nyq; for (let i=0;i<40;i++){ const m=(lo+hi)/2; if (tot(m)>0.3) lo=m; else hi=m; } eff = lo; }
+  const sensorMP = SENSOR_PX.w*SENSOR_PX.h/1e6;
+  const sigmaPx = mN>0.999 ? 0 : Math.sqrt(-Math.log(Math.max(mN,1e-4))/(2*Math.PI*Math.PI))/nyq/sd.p;
+  return {mN, mDiff:mDiff(nyq), mLens:mLens(nyq), mDef:mDef(nyq), effMP:sensorMP*(eff/nyq)*(eff/nyq), sigmaPx,
+          airy:2.44*0.55*N};
+}
+function blurUm(f, N, focusM, distM){
+  const s = focusM*1000, d = distM*1000;
+  if (s <= f || d <= 0) return 0;
+  return 1000*f*f*Math.abs(d - s)/(N*d*(s - f));
+}
+function dof(f, N, sd, sMetres){
+  const Hh = f*f/(N*2*sd.p) + f, s = sMetres*1000;
+  return {Hh:Hh/1000, near:s*(Hh-f)/(Hh+s-2*f)/1000, far:s>=Hh ? Infinity : s*(Hh-f)/(Hh-s)/1000};
+}
+function coverage(sd, circle){
+  let n = 0, tot = 0; const R = circle/2;
+  for (let i=0;i<160;i++) for (let j=0;j<90;j++){
+    const x = ((i+.5)/160-.5)*sd.w, y = ((j+.5)/90-.5)*sd.h;
+    tot++; if (Math.hypot(x,y) <= R) n++;
+  }
+  return n/tot;
+}
+function calc(){
+  const sd = sensorDims(), p = sd.p;
+  const sel = fov(S.f, sd), stk = fov(STOCK.f, sd);
+  const pxm = f => f/(S.dist*p);               // pixels per metre at target distance
+  const D = dof(S.f, S.N, sd, S.focus);
+  const geoSel = blurUm(S.f, S.N, S.focus, S.dist), geoStk = blurUm(STOCK.f, STOCK.N, S.focus, S.dist);
+  const cov = coverage(sd, S.circle);
+  return {
+    sd, sel, stk,
+    pxmSel:pxm(S.f), pxmStk:pxm(STOCK.f),
+    tgtSel:{w:S.objW*pxm(S.f), h:S.objH*pxm(S.f)},
+    tgtStk:{w:S.objW*pxm(STOCK.f), h:S.objH*pxm(STOCK.f)},
+    mmPerPx:S.dist*1000*p/S.f,
+    ppd:(Math.PI/180)*S.f/p, ppdStk:(Math.PI/180)*STOCK.f/p,
+    pupil:S.f/S.N, stops:2*Math.log2(S.N/STOCK.N), light:Math.pow(STOCK.N/S.N,2),
+    hyper:D.Hh, near:D.near, far:D.far,
+    geoSel, geoStk,
+    shSel:sharpness(S.N, S.mp, Math.hypot(S.defocus, geoSel), sd, S.circle),
+    shStk:sharpness(STOCK.N, STOCK.mp, geoStk, sd, STOCK.circle),
+    cov, usableMP:cov*SENSOR_PX.w*SENSOR_PX.h/1e6
+  };
+}
+const doriClass = v => { let c = 'Below Detect'; for (const [n,x] of DORI) if (v>=x) c = n; return c; };
+
+/* ---------- readouts ---------- */
+function card(k,v,s,cls){ return '<div class="card '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="s">'+s+'</div></div>'; }
+function renderCards(c){
+  const zoom = S.f/STOCK.f;
+  const cls = doriClass(c.pxmSel);
+  const clsCss = cls==='Below Detect' ? 'bad' : (cls==='Recognise'||cls==='Identify' ? 'ok' : '');
+  const coverBad = S.circle < c.sd.d - 0.15;
+  const html = [
+    card('Field of view (H × V)', fx(c.sel.h)+'° × '+fx(c.sel.v)+'°', 'Diagonal '+fx(c.sel.d)+'°. Reference: '+fx(c.stk.h)+'° × '+fx(c.stk.v)+'° ('+fx(c.stk.d)+'° diag)'),
+    card('Zoom versus reference', '×'+fx(zoom,2), fx(c.ppd,1)+' px/° at centre (reference '+fx(c.ppdStk,1)+')'),
+    card('Pixels on target', fx(c.tgtSel.w,0)+' × '+fx(c.tgtSel.h,0)+' px', 'Reference: '+fx(c.tgtStk.w,0)+' × '+fx(c.tgtStk.h,0)+' px. '+fx(c.mmPerPx,1)+' mm per pixel'),
+    card('Density at target', fx(c.pxmSel,0)+' px/m', 'DORI level: '+cls+' (reference '+fx(c.pxmStk,0)+' px/m, '+doriClass(c.pxmStk)+')', clsCss),
+    card('View at '+S.dist+' m (W × H)', viewAt(c.sel,S.dist), 'Reference: '+viewAt(c.stk,S.dist)),
+    card('Aperture', 'f/'+fx(S.N,1), 'Pupil '+fx(c.pupil,1)+' mm. Light vs reference ×'+fx(c.light,2)+' ('+(c.stops>=0?'−':'+')+fx(Math.abs(c.stops),2)+' stop)'),
+    card('Depth of field', fx(c.near,1)+' to '+fx(c.far,1)+' m', 'Focused at '+S.focus+' m. Hyperfocal '+fx(c.hyper,0)+' m. Focus blur on target '+fx(c.geoSel,1)+' µm (pixel '+S.pitch+' µm)'),
+    card('Effective resolution', '≈ '+fx(c.shSel.effMP,1)+' MP', 'Contrast at pixel limit '+fx(c.shSel.mN*100,0)+'% (diffraction '+fx(c.shSel.mDiff*100,0)+'%, lens '+fx(c.shSel.mLens*100,0)+'%, focus '+fx(c.shSel.mDef*100,0)+'%)', c.shSel.effMP<0.6*SENSOR_PX.w*SENSOR_PX.h/1e6?'bad':''),
+    card('Image circle coverage', fx(c.cov*100,0)+'% of sensor', 'Usable ≈ '+fx(c.usableMP,1)+' of '+fx(SENSOR_PX.w*SENSOR_PX.h/1e6,1)+' MP. '+(coverBad?'Corners are dark.':'Covers the full sensor.'), coverBad?'bad':'ok')
+  ];
+  $('#cards').innerHTML = html.join('');
+  $('#sensorCards').innerHTML =
+    card('Sensor size', fx(c.sd.w,2)+' × '+fx(c.sd.h,2)+' mm', 'Diagonal '+fx(c.sd.d,2)+' mm. Pixel pitch '+S.pitch+' µm')+
+    card('Image circle', fx(S.circle,1)+' mm', coverBad?'Smaller than the sensor diagonal by '+fx(c.sd.d-S.circle,1)+' mm':'Larger than the sensor diagonal by '+fx(S.circle-c.sd.d,1)+' mm', coverBad?'bad':'ok')+
+    card('Pixels that get an image', fx(c.usableMP,1)+' MP', fx(c.cov*100,0)+'% of the sensor area is lit');
+  $('#sensorInfo').textContent = 'Derived sensor size: '+fx(c.sd.w,2)+' × '+fx(c.sd.h,2)+' mm (diagonal '+fx(c.sd.d,2)+' mm).';
+  $('#capReference').textContent = 'Reference '+STOCK.f+' mm: '+fx(c.stk.h)+'° horizontal';
+  $('#capSel').textContent = 'Selected '+fx(S.f,2)+' mm f/'+fx(S.N,1)+': '+fx(c.sel.h)+'° horizontal'+(S.k?', '+fx(S.k,2)+'% distortion':'');
+  let rows = '<tr><th>Level</th><th>Needs</th><th>Selected lens: up to</th><th>Reference lens: up to</th></tr>';
+  for (const [n,v,col] of DORI){
+    rows += '<tr><td><b style="color:'+col+'">'+n+'</b></td><td>'+v+' px/m</td><td>'+fx(S.f/(v*c.sd.p),0)+' m</td><td>'+fx(STOCK.f/(v*c.sd.p),0)+' m</td></tr>';
+  }
+  $('#dori').innerHTML = rows;
+  let note = 'Pick a preset, or set the values by hand.';
+  document.querySelectorAll('#presets button').forEach(b => {
+    const p = PRESETS[b.dataset.i], on = isActive(p);
+    b.classList.toggle('active', on); if (on) note = p.name+': '+p.note;
+  });
+  $('#presetNote').innerHTML = note;
+  renderCompare(c);
+}
+function renderCompare(c){
+  const sd = c.sd, sM = S.focus;
+  let h = '<tr><th>Lens</th><th>FOV (H × V, diagonal)</th><th>View at '+S.dist+' m (W × H)</th><th>Target on sensor</th><th>DORI</th><th>In focus (focused at '+fx(sM,1)+' m)</th><th>Sensor lit</th><th>Eff. MP</th></tr>';
+  PRESETS.forEach((p,i) => {
+    const fo = fov(p.f, sd), pxm = p.f/(S.dist*sd.p), d = dof(p.f, p.N, sd, sM), cov = coverage(sd, p.circle), sh = sharpness(p.N, p.mp, blurUm(p.f, p.N, sM, S.dist), sd, p.circle);
+    const cls = doriClass(pxm), full = cov > 0.995;
+    h += '<tr data-i="'+i+'"'+(isActive(p)?' class="act"':'')+'><td>'+p.name+'</td><td>'+fovTxt(fo)+'</td><td>'+viewAt(fo,S.dist)+'</td><td>'+
+      fx(S.objW*pxm,0)+' × '+fx(S.objH*pxm,0)+' px</td><td>'+cls+'</td><td>'+fx(d.near,1)+' to '+fx(d.far,1)+' m</td>'+
+      '<td style="color:'+(full?'var(--good)':'var(--warn)')+'">'+fx(cov*100,0)+'%</td><td>'+fx(sh.effMP,1)+'</td></tr>';
+  });
+  $('#cmp').innerHTML = h;
+}
+
+/* ---------- top-down view ---------- */
+function niceStep(x){ const p = Math.pow(10,Math.floor(Math.log10(x))), n = x/p; return (n<1.5?1:n<3.5?2:n<7.5?5:10)*p; }
+let topDrag = null, topLayout = null;
+const TOP_RANGE = 20;   // top-down view always shows 0 to 20 m
+function drawTop(c){
+  const cv = $('#top'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.clearRect(0,0,W,H);
+  const ink = css('--ink'), muted = css('--muted'), line = css('--line'), acc = css('--accent'), acc2 = css('--accent2'), good = css('--good');
+  const x0 = 40, cy = H/2;
+  const Dmax = TOP_RANGE;
+  const sc = (W-x0-30)/Dmax;
+  topLayout = {x0, sc};
+  const X = d => x0 + d*sc, Y = m => cy - m*sc;
+  ctx.font = '12px system-ui,sans-serif'; ctx.textBaseline = 'middle';
+  const step = niceStep(Dmax/7);
+  ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.fillStyle = muted; ctx.textAlign = 'center';
+  for (let d=0; d<=Dmax+1e-9; d+=step){ ctx.beginPath(); ctx.moveTo(X(d),0); ctx.lineTo(X(d),H-18); ctx.stroke(); ctx.fillText((Math.round(d*100)/100)+' m', X(d), H-8); }
+  if (c.far > c.near){
+    const fe = Math.min(c.far, Dmax), xa = X(c.near), xb = X(fe);
+    ctx.fillStyle = good; ctx.globalAlpha = .13; ctx.fillRect(xa, 0, Math.max(2,xb-xa), H-18); ctx.globalAlpha = 1;
+    ctx.fillStyle = good; ctx.textAlign = 'left';
+    ctx.fillText('in focus '+fx(c.near,1)+' to '+fx(c.far,1)+' m', Math.max(xa+4, x0+4), 14);
+  }
+  if (S.focus <= Dmax){
+    ctx.strokeStyle = good; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(S.focus),0); ctx.lineTo(X(S.focus),H-18); ctx.stroke();
+  }
+  const wedge = (hDeg, fill, stroke, dash) => {
+    if (hDeg >= 179) return;
+    const t = Math.tan(rad(hDeg/2));
+    ctx.beginPath(); ctx.moveTo(x0,cy); ctx.lineTo(X(Dmax),Y(Dmax*t)); ctx.lineTo(X(Dmax),Y(-Dmax*t)); ctx.closePath();
+    ctx.globalAlpha = .16; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.setLineDash(dash); ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+  };
+  wedge(c.stk.h, muted, muted, [6,4]);
+  wedge(c.sel.h, acc, acc, []);
+  ctx.textAlign = 'center';
+  DORI.forEach(([n,v,col]) => {
+    const d = S.f/(v*c.sd.p); if (d > Dmax) return;
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(d),cy-9); ctx.lineTo(X(d),cy+9); ctx.stroke();
+    ctx.fillStyle = col; ctx.fillText(n[0], X(d), cy-17);
+  });
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(x0-12,cy-8); ctx.lineTo(x0,cy-4); ctx.lineTo(x0,cy+4); ctx.lineTo(x0-12,cy+8); ctx.closePath(); ctx.fill();
+  ctx.textAlign = 'left'; ctx.fillStyle = muted; ctx.fillText('camera', 4, cy+22);
+  const w = 2*S.dist*Math.tan(rad(c.sel.h/2)), off = S.dist > Dmax, hx = X(Math.min(S.dist, Dmax));
+  ctx.strokeStyle = acc2; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
+  ctx.beginPath(); ctx.moveTo(hx,off?0:Y(w/2)); ctx.lineTo(hx,off?H-18:Y(-w/2)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = acc2; ctx.beginPath(); ctx.roundRect(hx-15, cy-10, 30, 20, 6); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath();
+  ctx.moveTo(hx-10,cy); ctx.lineTo(hx-4,cy-5); ctx.lineTo(hx-4,cy+5); ctx.closePath();
+  ctx.moveTo(hx+10,cy); ctx.lineTo(hx+4,cy-5); ctx.lineTo(hx+4,cy+5); ctx.closePath(); ctx.fill();
+  const nearL = hx < 330; ctx.textAlign = nearL ? 'left' : 'right'; const tx = nearL ? hx+22 : hx-8; ctx.fillText((off?'target at '+S.dist+' m (off scale, use the distance slider). ':'')+'view at '+S.dist+' m: '+viewAt(c.sel,S.dist)+' ('+fx(c.sel.h)+'° wide)', tx, cy+34);
+  ctx.fillText(TARGETS[S.target].label+' ('+fx(c.tgtSel.h,0)+' px tall)', tx, cy+50);
+}
+
+/* ---------- scene views ---------- */
+function drawScene(cv, f, k, circle, sd, c){
+  cv.height = Math.round(cv.width*sd.h/sd.w);
+  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const rmax = Math.hypot(sd.w/2, sd.h/2), sc = W/sd.w, camH = S.dist < 8 ? 1.7 : 3;
+  const proj = (X,Y,Z) => {
+    const x = f*X/Z, y = f*Y/Z, r = Math.hypot(x,y), g = 1 + k/100*(r/rmax)*(r/rmax);
+    return [W/2 + x*g*sc, H/2 - y*g*sc];
+  };
+  const hy = H/2;
+  const sky = ctx.createLinearGradient(0,0,0,hy); sky.addColorStop(0,'#5f9bd6'); sky.addColorStop(1,'#cfe3f3');
+  ctx.fillStyle = sky; ctx.fillRect(0,0,W,hy);
+  const gr = ctx.createLinearGradient(0,hy,0,H); gr.addColorStop(0,'#7c8a74'); gr.addColorStop(1,'#4d5a47');
+  ctx.fillStyle = gr; ctx.fillRect(0,hy,W,H-hy);
+  ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1;
+  const poly = pts => { ctx.beginPath(); pts.forEach((q,i) => i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke(); };
+  const gs = S.dist < 8 ? 0.5 : 5;
+  for (let X=-40; X<=40; X+=gs){
+    const pts = []; for (let i=0;i<=60;i++){ const Z = 1*Math.pow(400, i/60); pts.push(proj(X,-camH,Z)); } poly(pts);
+  }
+  const zl = [1,2,3,4,5,6,8]; for (let Z=10; Z<=400; Z+=10) zl.push(Z);
+  for (const Z of zl){
+    const pts = []; for (let i=0;i<=40;i++){ pts.push(proj(-100+200*i/40,-camH,Z)); } poly(pts);
+  }
+  const people = [[10,-3],[18,2.5],[30,-4],[45,3],[70,-5],[100,4],[150,-6],[220,5]].map(p => ({Z:p[0],X:p[1],t:false}));
+  people.push({Z:S.dist, X:0, t:true});
+  people.sort((a,b) => b.Z-a.Z);
+  const person = (X,Z,col,out) => {
+    const foot = proj(X,-camH,Z), head = proj(X,-camH+1.7,Z), h = foot[1]-head[1];
+    if (h < 0) return;
+    const w = h*0.3, cx = foot[0];
+    if (cx < -50 || cx > W+50 || foot[1] < -20 || foot[1] > H+20000) return;
+    ctx.fillStyle = col;
+    if (h < 2){ ctx.fillRect(cx-0.7, head[1], 1.4, Math.max(1.5,h)); }
+    else {
+      ctx.beginPath(); ctx.arc(cx, head[1]+0.07*h, 0.065*h, 0, 2*Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(cx-w/2, head[1]+0.15*h, w, 0.4*h, w*0.3); ctx.fill();
+      ctx.fillRect(cx-w*0.38, head[1]+0.54*h, w*0.34, 0.46*h);
+      ctx.fillRect(cx+w*0.04, head[1]+0.54*h, w*0.34, 0.46*h);
+    }
+    if (out){ ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(cx-w/2-3, head[1]-3, w+6, h+6); }
+    if (h > 9 && foot[1] < H-12 && cx>8 && cx<W-8){
+      ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillText((Z<10?Z.toFixed(1):Math.round(Z))+' m', cx, foot[1]+11);
+    }
+  };
+  people.forEach(p => person(p.X, p.Z, p.t ? '#e03131' : '#23303f', p.t));
+  const R = circle/2*sc;
+  const g = ctx.createRadialGradient(W/2,H/2,Math.max(0,R*0.9),W/2,H/2,R);
+  g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,1)');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  if (circle < sd.d - 0.15){
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(8,H-30,250,22);
+    ctx.fillStyle = '#ff8787'; ctx.font = '12px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Image circle smaller than sensor: dark corners', 14, H-19);
+  }
+}
+
+/* ---------- sensor and image circle ---------- */
+function drawSensor(c){
+  const cv = $('#sensor'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height, sd = c.sd;
+  ctx.clearRect(0,0,W,H);
+  const ink = css('--ink'), muted = css('--muted'), acc = css('--accent'), lit = css('--lit'), dark = css('--dark'), warn = css('--warn'), good = css('--good');
+  const mx = Math.max(sd.w, S.circle), my = Math.max(sd.h, S.circle);
+  const sc = Math.min((W-90)/mx, (H-70)/my), cx = W/2, cy = H/2 - 4, R = S.circle/2*sc;
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,2*Math.PI); ctx.globalAlpha = .35; ctx.fillStyle = lit; ctx.fill(); ctx.globalAlpha = 1;
+  const sx = cx - sd.w/2*sc, sy = cy - sd.h/2*sc, sw = sd.w*sc, sh = sd.h*sc;
+  ctx.fillStyle = dark; ctx.fillRect(sx,sy,sw,sh);
+  ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,R,0,2*Math.PI); ctx.clip(); ctx.fillStyle = lit; ctx.fillRect(sx,sy,sw,sh); ctx.restore();
+  ctx.lineWidth = 2; ctx.strokeStyle = ink; ctx.strokeRect(sx,sy,sw,sh);
+  const bad = S.circle < sd.d - 0.15;
+  ctx.setLineDash([6,4]); ctx.strokeStyle = bad ? warn : good; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,2*Math.PI); ctx.stroke();
+  ctx.strokeStyle = muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx,sy+sh); ctx.lineTo(sx+sw,sy); ctx.stroke(); ctx.setLineDash([]);
+  ctx.font = '12px system-ui,sans-serif'; ctx.fillStyle = ink; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center'; ctx.fillText(fx(sd.w,2)+' mm', cx, sy-10);
+  ctx.fillStyle = ink; ctx.textAlign = 'right'; ctx.fillText(fx(sd.h,2)+' mm', sx+sw-6, cy-12);
+  ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.fillText('diagonal '+fx(sd.d,2)+' mm', cx, sy+sh+14);
+  ctx.fillStyle = bad ? warn : good;
+  ctx.fillText('image circle '+fx(S.circle,1)+' mm'+(bad?': does not cover sensor':': covers sensor'), cx, H-12);
+}
+
+/* ---------- target at pixel level ---------- */
+function figure(ctx, type, w, h){
+  if (type === 'person'){
+    ctx.fillStyle = '#22303f';
+    ctx.beginPath(); ctx.arc(w/2, 0.075*h, Math.min(0.065*h, w*0.45), 0, 2*Math.PI); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(0, 0.16*h, w, 0.4*h, w*0.25); ctx.fill();
+    ctx.fillRect(w*0.12, 0.55*h, w*0.36, 0.45*h); ctx.fillRect(w*0.52, 0.55*h, w*0.36, 0.45*h);
+  } else if (type === 'face'){
+    ctx.fillStyle = '#d9a283'; ctx.beginPath(); ctx.ellipse(w/2,h/2,w/2,h/2,0,0,2*Math.PI); ctx.fill();
+    ctx.fillStyle = '#3b2a20'; ctx.beginPath(); ctx.ellipse(w/2,h*0.22,w/2,h*0.22,0,Math.PI,2*Math.PI); ctx.fill();
+    ctx.fillStyle = '#111'; const r = Math.max(w*0.05, 0.3);
+    ctx.beginPath(); ctx.arc(w*0.32,h*0.46,r,0,2*Math.PI); ctx.arc(w*0.68,h*0.46,r,0,2*Math.PI); ctx.fill();
+    ctx.strokeStyle = '#7a2f2f'; ctx.lineWidth = Math.max(h*0.03,0.3); ctx.beginPath(); ctx.moveTo(w*0.36,h*0.76); ctx.lineTo(w*0.64,h*0.76); ctx.stroke();
+  } else if (type === 'plate'){
+    ctx.fillStyle = '#f4f4f0'; ctx.beginPath(); ctx.roundRect(0,0,w,h,h*0.12); ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = Math.max(h*0.04,0.3); ctx.stroke();
+    ctx.font = 'bold '+(h*0.7)+'px sans-serif'; const tw = ctx.measureText('ABC 123').width;
+    ctx.save(); ctx.translate(w/2,h/2); ctx.scale(w*0.88/tw,1); ctx.fillStyle = '#111'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('ABC 123',0,h*0.03); ctx.restore();
+  } else {
+    ctx.fillStyle = '#8a2b2b'; ctx.beginPath(); ctx.roundRect(0,h*0.42,w,h*0.43,h*0.1); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(w*0.2,h*0.45); ctx.lineTo(w*0.3,0); ctx.lineTo(w*0.72,0); ctx.lineTo(w*0.84,h*0.45); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#bcd3e6'; ctx.beginPath(); ctx.moveTo(w*0.25,h*0.4); ctx.lineTo(w*0.33,h*0.08); ctx.lineTo(w*0.5,h*0.08); ctx.lineTo(w*0.5,h*0.4); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(w*0.54,h*0.4); ctx.lineTo(w*0.54,h*0.08); ctx.lineTo(w*0.7,h*0.08); ctx.lineTo(w*0.8,h*0.4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(w*0.22,h*0.85,h*0.15,0,2*Math.PI); ctx.arc(w*0.78,h*0.85,h*0.15,0,2*Math.PI); ctx.fill();
+  }
+}
+function drawTarget(cv, pw, ph, sigma){
+  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.clearRect(0,0,W,H);
+  const k = Math.min(1, 700/Math.max(pw,ph));
+  const rw = Math.max(1,Math.round(pw*k)), rh = Math.max(1,Math.round(ph*k)), sig = sigma*k;
+  const pad = Math.ceil(sig*3)+2;
+  const A = document.createElement('canvas'); A.width = rw+2*pad; A.height = rh+2*pad;
+  const a = A.getContext('2d'); a.fillStyle = '#cfd6df'; a.fillRect(0,0,A.width,A.height);
+  a.save(); a.translate(pad,pad); figure(a, S.target, rw, rh); a.restore();
+  let B = A;
+  if (sig > 0.05 && 'filter' in a){
+    B = document.createElement('canvas'); B.width = A.width; B.height = A.height;
+    const b = B.getContext('2d'); b.filter = 'blur('+sig+'px)'; b.drawImage(A,0,0);
+  }
+  const maxW = W-24, maxH = H-34, scl = Math.min(maxW/rw, maxH/rh);
+  const dw = rw*scl, dh = rh*scl, ox = (W-dw)/2, oy = (H-34-dh)/2+6;
+  ctx.fillStyle = '#cfd6df'; ctx.fillRect(ox-6,oy-6,dw+12,dh+12);
+  ctx.imageSmoothingEnabled = scl < 1;
+  ctx.drawImage(B, pad, pad, rw, rh, ox, oy, dw, dh);
+  ctx.fillStyle = css('--muted'); ctx.font = '12px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const note = k < 1 ? ' (drawn at '+Math.round(k*100)+'% to fit)' : (scl > 1 ? ' (magnified ×'+scl.toFixed(1)+')' : '');
+  ctx.fillText(Math.round(pw)+' × '+Math.round(ph)+' px on the sensor'+note, W/2, H-12);
+}
+
+/* ---------- update ---------- */
+function update(){
+  SENSOR_PX.w = S.resW; SENSOR_PX.h = S.resH;
+  document.querySelectorAll('.referenceName').forEach(e => { e.textContent = STOCK.f+' mm f/'+STOCK.N; });
+  const c = calc();
+  renderCards(c);
+  drawTop(c);
+  drawScene($('#sceneReference'), STOCK.f, STOCK.k, Math.max(STOCK.circle, c.sd.d*1.5), c.sd, c);
+  drawScene($('#sceneSel'), S.f, S.k, S.circle, c.sd, c);
+  drawSensor(c);
+  drawTarget($('#tgtReference'), c.tgtStk.w, c.tgtStk.h, c.shStk.sigmaPx);
+  drawTarget($('#tgtSel'), c.tgtSel.w, c.tgtSel.h, c.shSel.sigmaPx);
+  $('#capTReference').textContent = 'Reference lens at '+S.dist+' m';
+  $('#capTSel').textContent = 'Selected lens at '+S.dist+' m, blur σ ≈ '+fx(c.shSel.sigmaPx,2)+' px';
+}
+buildControls();
+applySensor(DEFAULT_SENSOR);
+(function(){
+  const cv = $('#top');
+  let raf = 0; const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); }); };
+  const toX = e => { const r = cv.getBoundingClientRect(); return (e.clientX - r.left)*cv.width/r.width; };
+  const onHandle = e => topLayout && Math.abs(toX(e) - (topLayout.x0 + Math.min(S.dist, TOP_RANGE)*topLayout.sc)) <= 18;
+  cv.style.touchAction = 'pan-y';
+  cv.addEventListener('pointerdown', e => {
+    if (!onHandle(e)) return;
+    topDrag = {L:TOP_RANGE};
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault(); cv.style.cursor = 'grabbing';
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!topDrag){ cv.style.cursor = onHandle(e) ? 'ew-resize' : 'default'; return; }
+    const px = Math.min(cv.width-10, Math.max(topLayout.x0, toX(e)));
+    const d = Math.min(300, topDrag.L, Math.max(0.5, Math.round((px - topLayout.x0)/topLayout.sc*10)/10));
+    if (d !== S.dist){ refs.dist(d); schedule(); }
+  });
+  const end = () => { if (!topDrag) return; topDrag = null; cv.style.cursor = 'default'; update(); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+})();
+update();
+if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', update);
+</script>
+</body>
+</html>
