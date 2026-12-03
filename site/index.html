@@ -106,11 +106,6 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
 
 <main>
   <section class="panel">
-    <h3>Selected vs reference (<span class="referenceName"></span>)</h3>
-    <div class="cards" id="cards"></div>
-  </section>
-
-  <section class="panel">
     <h3>Top-down view, 0–20 m</h3>
     <p class="sub">Drag the orange handle to move the target. Ticks mark DORI distances.</p>
     <canvas id="top" width="900" height="420"></canvas>
@@ -186,6 +181,11 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
       <p>H = f²/(N·c) + f, c = 2 px. Sharp from s(H−f)/(H+s−2f) to s(H−f)/(H−s).</p></details>
     <details><summary>Pixel pitch</summary>
       <p>Pitch × pixel count = sensor size. Smaller pixels: more detail, less light each.</p></details>
+  </section>
+
+  <section class="panel">
+    <h3>Selected vs reference (<span class="referenceName"></span>)</h3>
+    <div class="cards" id="cards"></div>
   </section>
 </main>
 </div>
