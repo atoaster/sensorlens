@@ -127,18 +127,9 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
   </section>
 
   <section class="panel">
-    <h3>Pixels on target</h3>
-    <p class="sub">Actual pixel count, magnified, with modelled blur.</p>
-    <div class="two">
-      <div><canvas id="tgtReference" width="440" height="330"></canvas><div class="cap" id="capTReference"></div></div>
-      <div><canvas id="tgtSel" width="440" height="330"></canvas><div class="cap" id="capTSel"></div></div>
-    </div>
-  </section>
-
-  <section class="panel">
-    <h3>Lens and sensor</h3>
-    <p class="sub">Light from a distant point meets at the sensor. Focal length is the lens-to-sensor distance; F-number is focal length ÷ aperture (the lens opening). Thin lens, seen from above, to scale.</p>
-    <canvas id="lens" width="900" height="300" role="img" aria-label="Parallel light bent by the lens to a point on the sensor. The focal length is the distance from the lens to the sensor. The aperture is the width of the lens opening."></canvas>
+    <h3>Pixels on target, lens and sensor</h3>
+    <p class="sub">Hover the target to trace light from that point to the sensor. Target drawn at its actual pixel count. Focal length is the lens-to-sensor distance; F-number is focal length ÷ aperture. Side view: target distance and blur spot are not to scale.</p>
+    <canvas id="lens" width="900" height="330" role="img" aria-label="Side view: light from one point on the target fans out, passes through the lens and is bent to a point on the sensor. Labels give the focal length, the aperture and the size of the blur spot when the light does not meet on the sensor."></canvas>
   </section>
 
   <section class="panel">
@@ -177,6 +168,8 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
       <p>Error at the frame corner. Negative = barrel, positive = pincushion.</p></details>
     <details><summary>Lens resolution and MTF</summary>
       <p>Effective MP is where combined diffraction, lens and focus MTF falls to 30%.</p></details>
+    <details><summary>Blur</summary>
+      <p>Extra defocus: light from one point lands as a spot this wide on the sensor.</p></details>
     <details><summary>Focus and depth of field</summary>
       <p>H = f²/(N·c) + f, c = 2 px. Sharp from s(H−f)/(H+s−2f) to s(H−f)/(H−s).</p></details>
     <details><summary>Pixel pitch</summary>
@@ -348,7 +341,7 @@ function buildControls(){
   addCtrl(L,'circle','Image circle',3,20,0.1,'mm',{dp:1});
   addCtrl(L,'k','Distortion',-25,5,0.05,'%');
   addCtrl(L,'mp','Lens resolution',1,24,0.5,'MP',{dp:1});
-  addCtrl(L,'defocus','Focus error',0,20,0.5,'µm',{dp:1});
+  addCtrl(L,'defocus','Blur',0,20,0.5,'µm',{dp:1});
   const SC = $('#sensorCtrls');
   addCtrl(SC,'resW','Resolution width',320,8192,1,'px',{dp:0});
   addCtrl(SC,'resH','Resolution height',240,6144,1,'px',{dp:0});
@@ -409,7 +402,8 @@ function sharpness(N, mp, defocusUm, sd, circle){
   let eff = nyq;
   if (mN < 0.3){ let lo = 0, hi = nyq; for (let i=0;i<40;i++){ const m=(lo+hi)/2; if (tot(m)>0.3) lo=m; else hi=m; } eff = lo; }
   const sensorMP = SENSOR_PX.w*SENSOR_PX.h/1e6;
-  const sigmaPx = mN>0.999 ? 0 : Math.sqrt(-Math.log(Math.max(mN,1e-4))/(2*Math.PI*Math.PI))/nyq/sd.p;
+  const mB = mDiff(nyq)*mLens(nyq);   // defocus is a Gaussian of σ = spot/4, added directly so heavy blur is not capped by the MTF floor
+  const sigmaPx = Math.hypot(mB>0.999 ? 0 : Math.sqrt(-Math.log(Math.max(mB,1e-4))/(2*Math.PI*Math.PI))/nyq/sd.p, dd/4/sd.p);
   return {mN, mDiff:mDiff(nyq), mLens:mLens(nyq), mDef:mDef(nyq), effMP:sensorMP*(eff/nyq)*(eff/nyq), sigmaPx,
           airy:2.44*0.55*N};
 }
@@ -435,7 +429,7 @@ function calc(){
   const sel = fov(S.f, sd), stk = fov(STOCK.f, sd);
   const pxm = f => f/(S.dist*p);               // pixels per metre at target distance
   const D = dof(S.f, S.N, sd, S.focus);
-  const geoSel = blurUm(S.f, S.N, S.focus, S.dist), geoStk = blurUm(STOCK.f, STOCK.N, S.focus, S.dist);
+  const geoSel = blurUm(S.f, S.N, S.focus, S.dist);
   const cov = coverage(sd, S.circle);
   return {
     sd, sel, stk,
@@ -446,9 +440,8 @@ function calc(){
     ppd:(Math.PI/180)*S.f/p, ppdStk:(Math.PI/180)*STOCK.f/p,
     pupil:S.f/S.N, stops:2*Math.log2(S.N/STOCK.N), light:Math.pow(STOCK.N/S.N,2),
     hyper:D.Hh, near:D.near, far:D.far,
-    geoSel, geoStk,
+    geoSel,
     shSel:sharpness(S.N, S.mp, Math.hypot(S.defocus, geoSel), sd, S.circle),
-    shStk:sharpness(STOCK.N, STOCK.mp, geoStk, sd, STOCK.circle),
     cov, usableMP:cov*SENSOR_PX.w*SENSOR_PX.h/1e6
   };
 }
@@ -643,41 +636,73 @@ function drawSceneFrame(cv, {f, k, circle, dist, ...sd}){
   }
 }
 
-/* ---------- lens and sensor cross-section ---------- */
-function drawLens(c){ tween('lens', {f:S.f, N:S.N, w:c.sd.w}, drawLensFrame); }
+/* ---------- target, lens and sensor: side view ---------- */
+let lensC = null, lensPt = {u:.5, v:.5}, lensBox = null;   // latest calc; traced point (0..1 across the target picture); where that picture is drawn
+function drawLens(c){
+  lensC = c;
+  const spot = Math.hypot(S.defocus, c.geoSel)/S.pitch;   // defocus blur spot on the sensor, px
+  tween('lens', {f:S.f, N:S.N, h:c.sd.h, img:c.tgtSel.h*c.sd.p, spot:S.dist < S.focus ? -spot : spot}, drawLensFrame);   // spot < 0: the light would meet behind the sensor
+}
 function drawLensFrame(A){
-  const cv = $('#lens'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const cv = $('#lens'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height, c = lensC;
   ctx.clearRect(0,0,W,H);
   const ink = css('--ink'), muted = css('--muted'), acc = css('--accent'), acc2 = css('--accent2');
+  const cy = 145, xs = 70, yd = H-34, BW = 170, BH = 230, bx = W-14-BW;   // same way round as the top-down view: sensor left, scene right
   const ap = A.f/A.N;   // lens opening, mm
-  const sc = Math.min((W-150)/F_MAX, (H-80)/Math.max(A.w, ap));   // px/mm: fixed, unless the sensor or lens is too tall to fit
-  const cy = (H-40)/2, xs = 70, xl = xs + A.f*sc, hs = A.w/2*sc, hl = ap/2*sc, yd = H-34;   // same way round as the top-down view: sensor left, scene right
+  const sc = Math.min((bx-80-xs)/F_MAX, 210/Math.max(A.h, ap));   // px/mm on the sensor side: fixed, unless the sensor or lens is too tall to fit
+  const xl = xs + A.f*sc, L = xl-xs, hs = A.h/2*sc, hl = ap/2*sc;
   ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xs,cy); ctx.lineTo(W,cy); ctx.stroke();   // optical axis
-  ctx.strokeStyle = acc2; ctx.lineWidth = 1.5; ctx.beginPath();   // parallel rays in, bent to the focal point
-  for (const u of hl > 14 ? [-.85,-.42,0,.42,.85] : [-.85,0,.85]){ ctx.moveTo(W, cy+u*hl); ctx.lineTo(xl, cy+u*hl); ctx.lineTo(xs, cy); }   // fewer rays through a small opening, so they stay separate lines
+  // the target at its sensor pixel count, centred on the axis
+  const t = targetImage(c.tgtSel.w, c.tgtSel.h, c.shSel.sigmaPx), z = Math.min(BW/t.rw, BH/t.rh), dw = t.rw*z, dh = t.rh*z, ox = bx+(BW-dw)/2, oy = cy-dh/2;
+  lensBox = {x:ox, y:oy, w:dw, h:dh};
+  ctx.fillStyle = '#cfd6df'; ctx.fillRect(ox-6,oy-6,dw+12,dh+12);
+  ctx.imageSmoothingEnabled = z < 1; ctx.drawImage(t.img, t.pad, t.pad, t.rw, t.rh, ox, oy, dw, dh);
+  // light from the traced point fans out to fill the lens and is bent toward its image point
+  const px = ox + lensPt.u*dw, py = oy + lensPt.v*dh;
+  const yi = cy - (lensPt.v-.5)*A.img*sc;   // image point on the sensor: upside down, true scale
+  const dir = Math.sign(A.spot), r = Math.min(Math.abs(A.spot)*1.5, dir < 0 ? .7*hl : hs);   // blur spot half-height, drawn enlarged
+  const p = L*hl/(hl + dir*r), xc = xl-p, yc = cy + (yi-cy)*p/L;   // the rays meet p from the lens: on the sensor when in focus, else in front of it or behind it
+  const us = hl > 14 ? [-.85,-.42,0,.42,.85] : [-.85,0,.85];   // fewer rays through a small opening, so they stay separate lines
+  ctx.strokeStyle = acc2; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (const u of us){ ctx.moveTo(px,py); ctx.lineTo(xl, cy+u*hl); ctx.lineTo(xs, yi-dir*u*r); }
   ctx.globalAlpha = .3; ctx.stroke(); ctx.globalAlpha = 1;
   ctx.setLineDash([10,8]); ctx.lineDashOffset = -performance.now()/25 % 18; ctx.stroke(); ctx.setLineDash([]);   // dashes march toward the sensor
+  if (dir < 0){ ctx.beginPath(); for (const u of us){ ctx.moveTo(xs, yi+u*r); ctx.lineTo(xc, yc); } ctx.globalAlpha = .3; ctx.stroke(); ctx.globalAlpha = 1; }   // where they would have met
   const b = hl*.35 + 3;
   ctx.beginPath(); ctx.moveTo(xl,cy-hl); ctx.quadraticCurveTo(xl+b,cy,xl,cy+hl); ctx.quadraticCurveTo(xl-b,cy,xl,cy-hl);
   ctx.fillStyle = ctx.strokeStyle = acc; ctx.globalAlpha = .25; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
   ctx.fillStyle = ink; ctx.fillRect(xs-6, cy-hs, 6, 2*hs);
-  ctx.fillStyle = acc2; ctx.beginPath(); ctx.arc(xs,cy,3.5,0,2*Math.PI); ctx.fill();
-  ctx.strokeStyle = muted; ctx.lineWidth = 1; ctx.beginPath();   // dimension line between the lens and sensor planes
+  const fi = Math.max(1, Math.min(A.img*sc/2, hs));
+  ctx.fillStyle = acc2; ctx.globalAlpha = .55; ctx.fillRect(xs-6, cy-fi, 6, 2*fi); ctx.globalAlpha = 1;   // the part of the sensor the target lands on
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(xs-3, yi-r-3, 6, 2*r+6, 3); ctx.fill(); ctx.stroke();   // where the traced point's light lands
+  const xm = (xl+bx)/2;
+  ctx.strokeStyle = muted; ctx.beginPath();   // witness lines; the target distance is not to scale, so its line is broken
   ctx.moveTo(xs,cy+hs+4); ctx.lineTo(xs,yd+6); ctx.moveTo(xl,cy+hl+4); ctx.lineTo(xl,yd+6);
   for (const y of [cy-hl, cy+hl]){ ctx.moveTo(xl+4,y); ctx.lineTo(xl+b/2+22,y); }
+  ctx.moveTo(xl,yd); ctx.lineTo(xm-7,yd); ctx.moveTo(xm+7,yd); ctx.lineTo(bx,yd); ctx.moveTo(bx,yd-6); ctx.lineTo(bx,yd+6);
+  ctx.moveTo(xm-10,yd+5); ctx.lineTo(xm-4,yd-5); ctx.moveTo(xm+4,yd+5); ctx.lineTo(xm+10,yd-5);
   ctx.stroke();
-  ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xs,yd); ctx.lineTo(xl,yd); ctx.stroke();
+  ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xs,yd); ctx.lineTo(xl,yd); ctx.stroke();   // focal length
   for (const [x,d] of [[xs,7],[xl,-7]]){ ctx.beginPath(); ctx.moveTo(x,yd); ctx.lineTo(x+d,yd-4); ctx.lineTo(x+d,yd+4); ctx.fill(); }
   const xa = xl + b/2 + 16, a = Math.min(7, hl);   // aperture: the lens opening, measured beside the lens
   ctx.beginPath(); ctx.moveTo(xa,cy-hl); ctx.lineTo(xa,cy+hl); ctx.stroke();
   for (const [y,d] of [[cy-hl,a],[cy+hl,-a]]){ ctx.beginPath(); ctx.moveTo(xa,y); ctx.lineTo(xa-4,y+d); ctx.lineTo(xa+4,y+d); ctx.fill(); }
-  ctx.font = '12px system-ui,sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = muted;
+  ctx.fillStyle = acc2; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(px,py,4.5,0,2*Math.PI); ctx.fill(); ctx.stroke();   // the traced point
+  const spot = Math.hypot(S.defocus, c.geoSel)/S.pitch, zz = dw/c.tgtSel.w;
+  ctx.font = '12px system-ui,sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.strokeStyle = css('--bg'); ctx.lineWidth = 4; ctx.lineJoin = 'round';
+  const halo = (s, x, y) => { ctx.strokeText(s, x, y); ctx.fillText(s, x, y); };   // labels the rays can cross keep a background outline
+  const out = Math.abs(yi-cy) > hs;
+  ctx.fillStyle = spot < .05 && !out ? css('--good') : ink;
+  ctx.fillText(out ? 'this point is out of frame: its light misses the sensor' : spot < .05 ? 'in focus: the rays meet on the sensor' : 'the rays '+(dir < 0 ? 'would meet behind' : 'meet in front of')+' the sensor: blur spot '+fx(spot,1)+' px ('+fx(spot*S.pitch,1)+' µm), drawn enlarged', 8, 12);
+  ctx.fillStyle = muted; halo('lens', xl+6, cy+hl+12);
   ctx.textAlign = 'right'; ctx.fillText('sensor', xs-12, cy);
-  ctx.textAlign = 'left'; ctx.fillText('lens', xl+6, cy+hl+12);
-  ctx.textAlign = 'center'; ctx.font = 'bold 13px system-ui,sans-serif'; ctx.fillStyle = ink;
+  ctx.fillText(Math.round(c.tgtSel.w)+' × '+Math.round(c.tgtSel.h)+' px on the sensor'+(zz > 1.05 ? ', magnified ×'+zz.toFixed(1) : zz < .95 ? ', shown at '+Math.round(zz*100)+'%' : ''), W-8, cy+BH/2+18);
+  ctx.textAlign = 'center'; ctx.fillText(S.dist+' m to target, not to scale', xm, yd+16);
+  ctx.font = 'bold 13px system-ui,sans-serif'; ctx.fillStyle = ink;
   const lab = 'focal length '+S.f+' mm', labA = 'aperture '+fx(S.f/S.N,2)+' mm = f/'+fx(S.N,1), tw = ctx.measureText(labA).width/2;
   ctx.fillText(lab, Math.max((xs+xl)/2, ctx.measureText(lab).width/2+4), yd+16);
-  ctx.fillText(labA, Math.min(Math.max(xl, xs+8+tw), W-4-tw), cy-hl-10);   // kept clear of the sensor and the canvas edge
+  halo(labA, Math.min(Math.max(xl, xs+8+tw), bx-10-tw), cy-hl-10);   // kept clear of the sensor and the target
 }
 
 /* ---------- sensor and image circle ---------- */
@@ -754,11 +779,12 @@ function figure(ctx, type, w, h){
     ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(w*0.22,h*0.85,h*0.15,0,2*Math.PI); ctx.arc(w*0.78,h*0.85,h*0.15,0,2*Math.PI); ctx.fill();
   }
 }
-function drawTarget(cv, pw, ph, sigma){
-  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
-  ctx.clearRect(0,0,W,H);
+let tgtCache = {};
+function targetImage(pw, ph, sigma){   // the target at its sensor pixel count with the modelled blur; cached, as the lens view redraws every frame
+  const key = [S.target, pw, ph, sigma].join();
+  if (tgtCache.key === key) return tgtCache;
   const k = Math.min(1, 700/Math.max(pw,ph));
-  const rw = Math.max(1,Math.round(pw*k)), rh = Math.max(1,Math.round(ph*k)), sig = sigma*k;
+  const rw = Math.max(1,Math.round(pw*k)), rh = Math.max(1,Math.round(ph*k)), sig = Math.min(sigma*k, 40);   // past 40 px nothing is left to see
   const pad = Math.ceil(sig*3)+2;
   const A = document.createElement('canvas'); A.width = rw+2*pad; A.height = rh+2*pad;
   const a = A.getContext('2d'); a.fillStyle = '#cfd6df'; a.fillRect(0,0,A.width,A.height);
@@ -768,14 +794,7 @@ function drawTarget(cv, pw, ph, sigma){
     B = document.createElement('canvas'); B.width = A.width; B.height = A.height;
     const b = B.getContext('2d'); b.filter = 'blur('+sig+'px)'; b.drawImage(A,0,0);
   }
-  const maxW = W-24, maxH = H-34, scl = Math.min(maxW/rw, maxH/rh);
-  const dw = rw*scl, dh = rh*scl, ox = (W-dw)/2, oy = (H-34-dh)/2+6;
-  ctx.fillStyle = '#cfd6df'; ctx.fillRect(ox-6,oy-6,dw+12,dh+12);
-  ctx.imageSmoothingEnabled = scl < 1;
-  ctx.drawImage(B, pad, pad, rw, rh, ox, oy, dw, dh);
-  ctx.fillStyle = css('--muted'); ctx.font = '12px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const note = k < 1 ? ' (drawn at '+Math.round(k*100)+'% to fit)' : (scl > 1 ? ' (magnified ×'+scl.toFixed(1)+')' : '');
-  ctx.fillText(Math.round(pw)+' × '+Math.round(ph)+' px on the sensor'+note, W/2, H-12);
+  return tgtCache = {key, img:B, pad, rw, rh};
 }
 
 /* ---------- update ---------- */
@@ -789,10 +808,6 @@ function update(){
   drawScene($('#sceneSel'), S.f, S.k, S.circle, c.sd);
   drawLens(c);
   drawSensor(c);
-  drawTarget($('#tgtReference'), c.tgtStk.w, c.tgtStk.h, c.shStk.sigmaPx);
-  drawTarget($('#tgtSel'), c.tgtSel.w, c.tgtSel.h, c.shSel.sigmaPx);
-  $('#capTReference').textContent = 'Reference';
-  $('#capTSel').textContent = 'Selected, blur σ '+fx(c.shSel.sigmaPx,2)+' px';
 }
 buildControls();
 applySensor(DEFAULT_SENSOR);
@@ -818,7 +833,15 @@ applySensor(DEFAULT_SENSOR);
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 })();
 update();
-(function(){   // keep the rays flowing while the lens view is on screen
+(function(){   // lens view: trace light from the point under the pointer, and keep the rays flowing while on screen
+  const cv = $('#lens'); cv.style.touchAction = 'pan-y';
+  const pick = e => {
+    const q = cv.getBoundingClientRect(), k = cv.width/q.width, b = lensBox;
+    const u = ((e.clientX-q.left)*k - b.x)/b.w, v = ((e.clientY-q.top)*k - b.y)/b.h, on = u >= 0 && u <= 1 && v >= 0 && v <= 1;
+    cv.style.cursor = on ? 'crosshair' : 'default';
+    if (on){ lensPt = {u, v}; drawLensFrame(tweens.lens.A); }
+  };
+  cv.addEventListener('pointermove', pick); cv.addEventListener('pointerdown', pick);
   let raf = 0; const flow = () => { drawLensFrame(tweens.lens.A); raf = requestAnimationFrame(flow); };
   new IntersectionObserver(es => {
     cancelAnimationFrame(raf);
