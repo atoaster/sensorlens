@@ -50,6 +50,7 @@ button.active{background:var(--accent);border-color:var(--accent);color:#fff}
 input[disabled]{opacity:.45}
 select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;width:100%}
 .help{color:var(--muted);font-size:12px;margin-top:2px}
+#presetNote,#sensorNote{min-height:1.45em}   /* reserve the line so the layout doesn't jump when it empties */
 .chk{display:flex;gap:6px;align-items:center;margin:0 0 10px}
 section.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px}
 section.panel h3{margin:0 0 8px;font-size:15px}
@@ -482,7 +483,7 @@ function renderCards(c){
   let note = '';
   document.querySelectorAll('#presets button').forEach(b => {
     const p = PRESETS[b.dataset.i], on = isActive(p);
-    b.classList.toggle('active', on); if (on) note = p.name+': '+p.note;
+    b.classList.toggle('active', on); if (on) note = p.note;
   });
   $('#presetNote').innerHTML = note;
   renderCompare(c);
