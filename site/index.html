@@ -8,10 +8,12 @@
 :root{
   --bg:#f4f6f8; --panel:#ffffff; --ink:#1b2430; --muted:#5d6877; --line:#d9dee5;
   --accent:#0b6bcb; --accent2:#d9480f; --good:#2b8a3e; --warn:#c92a2a; --lit:#dbe9fa; --dark:#2a2f38;
+  --d1:#84b9f3; --d2:#338ced; --d3:#1b64be; --d4:#0e3d7e;   /* DORI ordinal ramp, light→dark */
 }
 @media (prefers-color-scheme: dark){
   :root{ --bg:#14171c; --panel:#1d2128; --ink:#e6e9ee; --muted:#9aa4b2; --line:#303744;
-    --accent:#5aa9ff; --accent2:#ff922b; --good:#69db7c; --warn:#ff6b6b; --lit:#27415f; --dark:#0c0e11; }
+    --accent:#5aa9ff; --accent2:#ff922b; --good:#69db7c; --warn:#ff6b6b; --lit:#27415f; --dark:#0c0e11;
+    --d1:#1757ac; --d2:#257de0; --d3:#6aabf1; --d4:#cce3fd; }
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -61,6 +63,8 @@ section.panel h3{margin:0 0 8px;font-size:15px}
 .card .v{font-size:20px;font-weight:650;margin:2px 0}
 .card .s{font-size:12px;color:var(--muted)}
 .card.bad .v{color:var(--warn)} .card.ok .v{color:var(--good)}
+.card.bad .v::before{content:'⚠ '} .card.ok .v::before{content:'✓ '}   /* status never colour-only */
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 canvas{width:100%;height:auto;display:block;border-radius:6px;background:var(--bg)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:720px){.two{grid-template-columns:1fr}}
@@ -249,7 +253,7 @@ const PRESETS = [
    note:'Covers 1" sensors.'}
 ];
 const FORMATS = [['1/4"',4.6],['1/2.9"',5.5],['1/3"',6.0],['1/2.7"',6.7],['1/2.3"',7.7],['1/2"',8.0],['1/1.8"',8.9],['1/1.2"',13.4]];
-const DORI = [['Detect',25,'#8a8f98'],['Observe',62.5,'#2b8a3e'],['Recognise',125,'#e8890c'],['Identify',250,'#c92a2a']];
+const DORI = [['Detect',25,'--d1'],['Observe',62.5,'--d2'],['Recognise',125,'--d3'],['Identify',250,'--d4']];
 
 const $ = s => document.querySelector(s);
 const refs = {};
@@ -476,7 +480,7 @@ function renderCards(c){
   $('#capSel').textContent = 'Selected '+fx(S.f,2)+' mm, '+fx(c.sel.h)+'°';
   let rows = '<tr><th>Level</th><th>Needs</th><th>Selected</th><th>Reference</th></tr>';
   for (const [n,v,col] of DORI){
-    rows += '<tr><td><b style="color:'+col+'">'+n+'</b></td><td>'+v+' px/m</td><td>'+fx(S.f/(v*c.sd.p),0)+' m</td><td>'+fx(STOCK.f/(v*c.sd.p),0)+' m</td></tr>';
+    rows += '<tr><td><i class="sw" style="background:var('+col+')"></i>'+n+'</td><td>'+v+' px/m</td><td>'+fx(S.f/(v*c.sd.p),0)+' m</td><td>'+fx(STOCK.f/(v*c.sd.p),0)+' m</td></tr>';
   }
   $('#dori').innerHTML = rows;
   let note = '';
@@ -495,7 +499,7 @@ function renderCompare(c){
     const cls = doriClass(pxm), full = cov > 0.995;
     h += '<tr data-i="'+i+'"'+(isActive(p)?' class="act"':'')+'><td>'+p.name+'</td><td>'+fovTxt(fo)+'</td><td>'+viewAt(fo,S.dist)+'</td><td>'+
       fx(S.objW*pxm,0)+' × '+fx(S.objH*pxm,0)+' px</td><td>'+cls+'</td><td>'+fx(d.near,1)+' to '+fx(d.far,1)+' m</td>'+
-      '<td style="color:'+(full?'var(--good)':'var(--warn)')+'">'+fx(cov*100,0)+'%</td><td>'+fx(sh.effMP,1)+'</td></tr>';
+      '<td style="color:'+(full?'var(--good)':'var(--warn)')+'">'+(full?'':'⚠ ')+fx(cov*100,0)+'%</td><td>'+fx(sh.effMP,1)+'</td></tr>';
   });
   $('#cmp').innerHTML = h;
 }
@@ -538,8 +542,8 @@ function drawTop(c){
   ctx.textAlign = 'center';
   DORI.forEach(([n,v,col]) => {
     const d = S.f/(v*c.sd.p); if (d > Dmax) return;
-    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(d),cy-9); ctx.lineTo(X(d),cy+9); ctx.stroke();
-    ctx.fillStyle = col; ctx.fillText(n[0], X(d), cy-17);
+    ctx.strokeStyle = css(col); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(d),cy-9); ctx.lineTo(X(d),cy+9); ctx.stroke();
+    ctx.fillStyle = ink; ctx.fillText(n[0], X(d), cy-17);
   });
   ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(x0-12,cy-8); ctx.lineTo(x0,cy-4); ctx.lineTo(x0,cy+4); ctx.lineTo(x0-12,cy+8); ctx.closePath(); ctx.fill();
   ctx.textAlign = 'left'; ctx.fillStyle = muted; ctx.fillText('camera', 4, cy+22);
