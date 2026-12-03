@@ -37,13 +37,12 @@ button.active{background:var(--accent);border-color:var(--accent);color:#fff}
 .ctrl{margin:0 0 12px}
 .lbl{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .lbl label{font-weight:600}
-.wheel{display:inline-block;vertical-align:middle;width:84px;height:84px;padding:28px 0;overflow-y:scroll;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;text-align:center;border:1px solid var(--line);border-radius:8px;background:linear-gradient(var(--lit),var(--lit)) center/100% 28px no-repeat,var(--bg);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);touch-action:pan-y}
+.wheel{display:flex;width:100%;height:36px;margin-top:4px;padding:0 calc(50% - 30px);overflow-x:scroll;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;border:1px solid var(--line);border-radius:8px;background:linear-gradient(var(--lit),var(--lit)) center/60px 100% no-repeat,var(--bg);mask-image:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent);touch-action:pan-x}
 .wheel::-webkit-scrollbar{display:none}
 .wheel:focus-visible{outline:2px solid var(--accent)}
-.wheel span{display:block;height:28px;line-height:28px;scroll-snap-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+.wheel span{flex:0 0 60px;line-height:34px;text-align:center;scroll-snap-align:center;color:var(--muted);font-variant-numeric:tabular-nums;cursor:pointer}
 .wheel span.on{color:var(--ink);font-weight:650}
-.unit{color:var(--muted);display:inline-block;min-width:22px}
-input[type=range]{width:100%;margin:4px 0 0;accent-color:var(--accent)}
+.unit{color:var(--muted);font-weight:400}
 input[disabled]{opacity:.45}
 select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;width:100%}
 .help{color:var(--muted);font-size:12px;margin-top:2px}
@@ -258,7 +257,7 @@ const viewAt = (fo,d) => fl(2*d*Math.tan(rad(fo.h/2)))+' × '+fl(2*d*Math.tan(ra
 const fovTxt = fo => fx(fo.h)+'° × '+fx(fo.v)+'° ('+fx(fo.d)+'° diag)';
 
 /* ---------- controls ---------- */
-const WH = 28;   // wheel row height, px (matches .wheel CSS)
+const IW = 60;   // wheel item width, px (matches .wheel CSS)
 function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   const log = !!opt.log, dp = opt.dp ?? 2, rnd = v => +(+v).toFixed(dp);
   let vals = [];
@@ -266,31 +265,28 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   else { const st = Math.max(step, niceStep((max-min)/300)); for (let v=Math.ceil(min/st)*st; v<=max+1e-9; v+=st) vals.push(rnd(v)); }
   vals = [...new Set([rnd(min), ...vals, rnd(max)])].sort((x,y) => x-y);
   const d = document.createElement('div'); d.className = 'ctrl';
-  d.innerHTML = '<div class="lbl"><label for="r_'+key+'">'+label+'</label><span class="num">'+
-    '<span class="wheel" id="w_'+key+'" tabindex="0" role="spinbutton" aria-label="'+label+'" aria-valuemin="'+min+'" aria-valuemax="'+max+'"></span> '+
-    '<span class="unit">'+unit+'</span></span></div>'+
-    '<input type="range" id="r_'+key+'" '+(log?'min="0" max="1000" step="1"':'min="'+min+'" max="'+max+'" step="'+step+'"')+'>';
+  d.innerHTML = '<div class="lbl"><label id="l_'+key+'">'+label+' <span class="unit">'+unit+'</span></label></div>'+
+    '<div class="wheel" id="w_'+key+'" tabindex="0" role="spinbutton" aria-labelledby="l_'+key+'" aria-valuemin="'+min+'" aria-valuemax="'+max+'"></div>';
   parent.appendChild(d);
-  const r = d.querySelector('input[type=range]'), w = d.querySelector('.wheel');
-  const toS = v => log ? Math.round(1000*Math.log(v/min)/Math.log(max/min)) : v;
-  const fromS = x => log ? min*Math.pow(max/min, x/1000) : +x;
+  const w = d.querySelector('.wheel');
   const item = v => { const e = document.createElement('span'); e.textContent = v; return e; };
   w.append(...vals.map(item));
   let shown = -1, t = 0;
   const mark = i => { w.children[shown]?.classList.remove('on'); shown = i; w.children[i].classList.add('on'); w.setAttribute('aria-valuenow', vals[i]); };
-  const show = v => {   // preset values not on the wheel are inserted so the wheel always shows S exactly
+  const set = v => {   // preset values not on the wheel are inserted so the wheel always shows S exactly
+    S[key] = v;
     let i = vals.findIndex(x => x >= v - 1e-9); if (i < 0) i = vals.length - 1;
     if (Math.abs(vals[i]-v) > 1e-9){ vals.splice(i,0,v); w.insertBefore(item(v), w.children[i]); if (shown >= i) shown++; }
-    mark(i); w.scrollTop = i*WH;
+    mark(i); w.scrollLeft = i*IW;
   };
-  const near = v => vals.reduce((x,y) => Math.abs(y-v) < Math.abs(x-v) ? y : x);
-  const set = v => { S[key] = v; r.value = toS(v); show(v); };
-  r.addEventListener('input', () => { set(near(fromS(r.value))); update(); });
   w.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => {
-    const i = Math.max(0, Math.min(vals.length-1, Math.round(w.scrollTop/WH)));
+    const i = Math.max(0, Math.min(vals.length-1, Math.round(w.scrollLeft/IW)));
     if (i === shown) return;
-    mark(i); S[key] = vals[i]; r.value = toS(vals[i]); w.dispatchEvent(new Event('input')); update();
+    mark(i); S[key] = vals[i]; w.dispatchEvent(new Event('input')); update();
   }, 80); });
+  // mouse users: vertical wheel steps one value; click a value to jump to it
+  w.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)){ e.preventDefault(); w.scrollBy({left:Math.sign(e.deltaY)*IW}); } }, {passive:false});
+  w.addEventListener('click', e => { const i = [...w.children].indexOf(e.target); if (i >= 0) w.scrollTo({left:i*IW, behavior:'smooth'}); });
   refs[key] = set; set(S[key]);
 }
 
@@ -330,7 +326,7 @@ function buildControls(){
   addCtrl(SC,'resW','Resolution width',320,8192,1,'px',{dp:0});
   addCtrl(SC,'resH','Resolution height',240,6144,1,'px',{dp:0});
   addCtrl(SC,'pitch','Pixel pitch',0.8,5,0.01,'µm');
-  ['resW','resH','pitch'].forEach(k => ['#r_','#w_'].forEach(p => $(p+k).addEventListener('input', () => { $('#sensorSel').value = 'custom'; $('#sensorNote').textContent = 'Custom.'; })));
+  ['resW','resH','pitch'].forEach(k => $('#w_'+k).addEventListener('input', () => { $('#sensorSel').value = 'custom'; $('#sensorNote').textContent = 'Custom.'; }));
   const ss = $('#sensorSel');
   for (const k in SENSORS){ const o = document.createElement('option'); o.value = k; o.textContent = SENSORS[k].name; ss.appendChild(o); }
   const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = 'Custom'; ss.appendChild(oc);
