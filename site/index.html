@@ -10,11 +10,6 @@
   --accent:#0b6bcb; --accent2:#d9480f; --good:#2b8a3e; --warn:#c92a2a; --lit:#dbe9fa; --dark:#2a2f38;
   --d1:#84b9f3; --d2:#338ced; --d3:#1b64be; --d4:#0e3d7e;   /* DORI ordinal ramp, light→dark */
 }
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#14171c; --panel:#1d2128; --ink:#e6e9ee; --muted:#9aa4b2; --line:#303744;
-    --accent:#5aa9ff; --accent2:#ff922b; --good:#69db7c; --warn:#ff6b6b; --lit:#27415f; --dark:#0c0e11;
-    --d1:#1757ac; --d2:#257de0; --d3:#6aabf1; --d4:#cce3fd; }
-}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{max-width:1400px;margin:0 auto;padding:18px 16px 0}
@@ -146,6 +141,12 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
   </section>
 
   <section class="panel">
+    <h3>Lens and sensor</h3>
+    <p class="sub">Light from a distant point meets at the sensor. Focal length is the lens-to-sensor distance. Thin lens, seen from above, to scale.</p>
+    <canvas id="lens" width="900" height="300" role="img" aria-label="Parallel light bent by the lens to a point on the sensor. The focal length is the distance from the lens to the sensor."></canvas>
+  </section>
+
+  <section class="panel">
     <h3>Sensor and image circle</h3>
     <p class="sub">Sensor area outside the circle gets no image.</p>
     <div class="two">
@@ -266,6 +267,7 @@ const fovTxt = fo => fx(fo.h)+'° × '+fx(fo.v)+'° ('+fx(fo.d)+'° diag)';
 
 /* ---------- controls ---------- */
 const IW = 60;   // wheel item width, px (matches .wheel CSS)
+const F_MAX = 25;   // longest focal length on the wheel; the lens view's scale is fixed to fit it
 function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   const log = !!opt.log, dp = opt.dp ?? 2, rnd = v => +(+v).toFixed(dp);
   let vals = [];
@@ -342,7 +344,7 @@ function applyPreset(i){
 const isActive = p => p.f===S.f && p.N===S.N && p.circle===S.circle && p.k===S.k && p.mp===S.mp;
 function buildControls(){
   const L = $('#lensCtrls');
-  addCtrl(L,'f','Focal length',2,25,0.05,'mm');
+  addCtrl(L,'f','Focal length',2,F_MAX,0.05,'mm');
   addCtrl(L,'N','F-number',1.2,8,0.1,'f/',{dp:1});
   addCtrl(L,'circle','Image circle',3,20,0.1,'mm',{dp:1});
   addCtrl(L,'k','Distortion',-25,5,0.05,'%');
@@ -642,6 +644,36 @@ function drawSceneFrame(cv, {f, k, circle, dist, ...sd}){
   }
 }
 
+/* ---------- lens and sensor cross-section ---------- */
+function drawLens(c){ tween('lens', {f:S.f, N:S.N, w:c.sd.w}, drawLensFrame); }
+function drawLensFrame(A){
+  const cv = $('#lens'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.clearRect(0,0,W,H);
+  const ink = css('--ink'), muted = css('--muted'), acc = css('--accent'), acc2 = css('--accent2');
+  const ap = A.f/A.N;   // lens opening, mm
+  const sc = Math.min((W-150)/F_MAX, (H-80)/Math.max(A.w, ap));   // px/mm: fixed, unless the sensor or lens is too tall to fit
+  const cy = (H-40)/2, xs = 70, xl = xs + A.f*sc, hs = A.w/2*sc, hl = ap/2*sc, yd = H-34;   // same way round as the top-down view: sensor left, scene right
+  ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xs,cy); ctx.lineTo(W,cy); ctx.stroke();   // optical axis
+  ctx.strokeStyle = acc2; ctx.lineWidth = 1.5; ctx.beginPath();   // parallel rays in, bent to the focal point
+  for (const u of [-.85,-.42,0,.42,.85]){ ctx.moveTo(W, cy+u*hl); ctx.lineTo(xl, cy+u*hl); ctx.lineTo(xs, cy); }
+  ctx.globalAlpha = .3; ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.setLineDash([10,8]); ctx.lineDashOffset = -performance.now()/25 % 18; ctx.stroke(); ctx.setLineDash([]);   // dashes march toward the sensor
+  const b = hl*.35 + 3;
+  ctx.beginPath(); ctx.moveTo(xl,cy-hl); ctx.quadraticCurveTo(xl+b,cy,xl,cy+hl); ctx.quadraticCurveTo(xl-b,cy,xl,cy-hl);
+  ctx.fillStyle = ctx.strokeStyle = acc; ctx.globalAlpha = .25; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
+  ctx.fillStyle = ink; ctx.fillRect(xs-6, cy-hs, 6, 2*hs);
+  ctx.fillStyle = acc2; ctx.beginPath(); ctx.arc(xs,cy,3.5,0,2*Math.PI); ctx.fill();
+  ctx.strokeStyle = muted; ctx.lineWidth = 1; ctx.beginPath();   // dimension line between the lens and sensor planes
+  ctx.moveTo(xs,cy+hs+4); ctx.lineTo(xs,yd+6); ctx.moveTo(xl,cy+hl+4); ctx.lineTo(xl,yd+6); ctx.stroke();
+  ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xs,yd); ctx.lineTo(xl,yd); ctx.stroke();
+  for (const [x,d] of [[xs,7],[xl,-7]]){ ctx.beginPath(); ctx.moveTo(x,yd); ctx.lineTo(x+d,yd-4); ctx.lineTo(x+d,yd+4); ctx.fill(); }
+  ctx.font = '12px system-ui,sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = muted;
+  ctx.textAlign = 'right'; ctx.fillText('sensor', xs-12, cy);
+  ctx.textAlign = 'center'; ctx.fillText('lens', xl, cy-hl-10);
+  const lab = 'focal length '+S.f+' mm'; ctx.font = 'bold 13px system-ui,sans-serif'; ctx.fillStyle = ink;
+  ctx.fillText(lab, Math.max((xs+xl)/2, ctx.measureText(lab).width/2+4), yd+16);
+}
+
 /* ---------- sensor and image circle ---------- */
 function drawSensor(c){
   const cv = $('#sensor'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height, sd = c.sd;
@@ -749,6 +781,7 @@ function update(){
   drawTop(c);
   drawScene($('#sceneReference'), STOCK.f, STOCK.k, Math.max(STOCK.circle, c.sd.d*1.5), c.sd);
   drawScene($('#sceneSel'), S.f, S.k, S.circle, c.sd);
+  drawLens(c);
   drawSensor(c);
   drawTarget($('#tgtReference'), c.tgtStk.w, c.tgtStk.h, c.shStk.sigmaPx);
   drawTarget($('#tgtSel'), c.tgtSel.w, c.tgtSel.h, c.shSel.sigmaPx);
@@ -779,7 +812,13 @@ applySensor(DEFAULT_SENSOR);
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 })();
 update();
-if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', update);
+(function(){   // keep the rays flowing while the lens view is on screen
+  let raf = 0; const flow = () => { drawLensFrame(tweens.lens.A); raf = requestAnimationFrame(flow); };
+  new IntersectionObserver(es => {
+    cancelAnimationFrame(raf);
+    if (es.at(-1).isIntersecting && !matchMedia('(prefers-reduced-motion: reduce)').matches) flow();
+  }).observe($('#lens'));
+})();
 </script>
 </body>
 </html>
