@@ -651,17 +651,22 @@ function figure(ctx, type, w, h){
     P([[.12,.42],[.06,.0,.94,.0,.88,.42],[.87,.62],[.86,.8,.7,.89],[.6,.95],[.5,.99,.4,.95],[.3,.89],[.14,.8,.13,.62]], skin);  // face, defined jaw
     P([[.1,.44],[-.02,-.12,1.02,-.12,.9,.44],[.88,.34],[.74,.22,.42,.27],[.24,.27,.12,.35]], hair);  // short cut, side-swept
     ctx.strokeStyle = hair; ctx.lineCap = 'round'; ctx.lineWidth = lw(.022*h);
-    ctx.beginPath(); ctx.moveTo(.24*w,.41*h); ctx.quadraticCurveTo(.33*w,.37*h,.42*w,.4*h);
-    ctx.moveTo(.58*w,.4*h); ctx.quadraticCurveTo(.67*w,.37*h,.76*w,.41*h); ctx.stroke();  // brows
-    for (const x of [.33,.67]){
-      ell(x,.47,.085,.032,'#f6f1ea');
-      ctx.fillStyle = '#5b4636'; ctx.beginPath(); ctx.arc(x*w,.47*h,Math.min(.042*w,.03*h),0,2*Math.PI); ctx.fill();
-      ctx.fillStyle = '#151515'; ctx.beginPath(); ctx.arc(x*w,.47*h,Math.min(.02*w,.015*h),0,2*Math.PI); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(.25*w,.4*h); ctx.quadraticCurveTo(.33*w,.375*h,.42*w,.39*h);
+    ctx.moveTo(.58*w,.39*h); ctx.quadraticCurveTo(.67*w,.375*h,.75*w,.4*h); ctx.stroke();  // brows
+    for (const x of [.33,.67]){   // relaxed eyes: iris tucked under the upper lid, small catch-light
+      ctx.save(); ctx.beginPath(); ctx.ellipse(x*w,.475*h,.075*w,.026*h,0,0,2*Math.PI); ctx.clip();
+      ctx.fillStyle = '#f6f1ea'; ctx.fill();
+      ctx.fillStyle = '#6b4e3a'; ctx.beginPath(); ctx.arc(x*w,.482*h,Math.min(.036*w,.028*h),0,2*Math.PI); ctx.fill();
+      ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(x*w,.482*h,Math.min(.016*w,.012*h),0,2*Math.PI); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.arc((x+.012)*w,.474*h,Math.min(.007*w,.005*h),0,2*Math.PI); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = '#6e4a38'; ctx.lineWidth = lw(.012*h); ctx.beginPath();
+      ctx.ellipse(x*w,.475*h,.077*w,.028*h,0,Math.PI*1.05,Math.PI*1.95); ctx.stroke();   // upper lid
     }
     ctx.strokeStyle = 'rgba(140,80,55,.55)'; ctx.lineWidth = lw(.014*h);
     ctx.beginPath(); ctx.moveTo(.5*w,.5*h); ctx.quadraticCurveTo(.45*w,.6*h,.47*w,.63*h); ctx.lineTo(.54*w,.63*h); ctx.stroke();  // nose
-    ctx.fillStyle = '#b8675b'; ctx.beginPath(); ctx.moveTo(.37*w,.73*h);
-    ctx.quadraticCurveTo(.5*w,.7*h,.63*w,.73*h); ctx.quadraticCurveTo(.5*w,.8*h,.37*w,.73*h); ctx.fill();  // lips
+    ctx.fillStyle = '#b8675b'; ctx.beginPath(); ctx.moveTo(.36*w,.72*h);
+    ctx.quadraticCurveTo(.5*w,.74*h,.64*w,.72*h); ctx.quadraticCurveTo(.5*w,.81*h,.36*w,.72*h); ctx.fill();  // lips
   } else if (type === 'plate'){
     ctx.fillStyle = '#f4f4f0'; ctx.beginPath(); ctx.roundRect(0,0,w,h,h*0.12); ctx.fill();
     ctx.strokeStyle = '#111'; ctx.lineWidth = Math.max(h*0.04,0.3); ctx.stroke();
