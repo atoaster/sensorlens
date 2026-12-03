@@ -292,16 +292,20 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   }, 80); });
   // mouse users: vertical wheel steps one value; click a value to jump to it
   w.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)){ e.preventDefault(); w.scrollBy({left:Math.sign(e.deltaY)*IW}); } }, {passive:false});
-  // mouse drag (touch scrolls natively); snapping is paused while dragging, then the nearest value is centred
-  let drag = null, moved = false;
-  w.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return;
-    drag = {x:e.clientX, l:w.scrollLeft}; moved = false; w.style.scrollSnapType = 'none'; w.setPointerCapture(e.pointerId); });
+  // tap/click a value to centre it; mouse can also drag (touch scrolls natively, which fires pointercancel)
+  let drag = null;
+  const go = i => w.scrollTo({left:Math.max(0, Math.min(vals.length-1, i))*IW, behavior:'smooth'});
+  w.addEventListener('pointerdown', e => { if (e.button) return;
+    drag = {x:e.clientX, l:w.scrollLeft, moved:false, mouse:e.pointerType === 'mouse'};
+    if (drag.mouse) w.setPointerCapture(e.pointerId); });
   w.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x;
-    if (Math.abs(dx) > 3) moved = true; w.scrollLeft = drag.l - dx; });
-  const endDrag = () => { if (!drag) return; drag = null; w.style.scrollSnapType = '';
-    w.scrollTo({left:Math.round(w.scrollLeft/IW)*IW, behavior:'smooth'}); };
-  w.addEventListener('pointerup', endDrag); w.addEventListener('pointercancel', endDrag);
-  w.addEventListener('click', e => { if (moved) return; const i = [...tr.children].indexOf(e.target); if (i >= 0) w.scrollTo({left:i*IW, behavior:'smooth'}); });
+    if (Math.abs(dx) > 4 && !drag.moved){ drag.moved = true; if (drag.mouse) w.style.scrollSnapType = 'none'; }
+    if (drag.moved && drag.mouse) w.scrollLeft = drag.l - dx; });
+  w.addEventListener('pointerup', e => { if (!drag) return; const d = drag; drag = null;
+    if (d.moved){ w.style.scrollSnapType = ''; return go(Math.round(w.scrollLeft/IW)); }
+    const x = w.scrollLeft + e.clientX - w.getBoundingClientRect().left - w.clientLeft;   // tapped value from pointer position
+    go(Math.round((x - w.clientWidth/2)/IW)); });
+  w.addEventListener('pointercancel', () => { drag = null; w.style.scrollSnapType = ''; });
   dec.addEventListener('click', () => w.scrollBy({left:-IW, behavior:'smooth'}));
   inc.addEventListener('click', () => w.scrollBy({left:IW, behavior:'smooth'}));
   refs[key] = set; set(S[key]);
