@@ -561,27 +561,35 @@ function drawTopFrame(c, A){   // A: animated geometry, eased toward c by topTic
   const nearL = hx < 330; ctx.textAlign = nearL ? 'left' : 'right'; const tx = nearL ? hx+22 : hx-8; ctx.fillText((off?S.dist+' m (off scale) ':'')+viewAt(c.sel,S.dist), tx, cy+34);
   ctx.fillText(TARGETS[S.target].label+' ('+fx(c.tgtSel.h,0)+' px tall)', tx, cy+50);
 }
-let topA = null, topT = null, topC = null, topRaf = 0, topLast = 0;
-function drawTop(c){
-  topC = c;
-  topT = {selH:c.sel.h, stkH:c.stk.h, near:c.near, far:Math.min(c.far, 1e4), focus:S.focus, dist:S.dist, dori:DORI.map(([,v]) => S.f/(v*c.sd.p))};
-  if (!topA || matchMedia('(prefers-reduced-motion: reduce)').matches){ topA = structuredClone(topT); cancelAnimationFrame(topRaf); topRaf = 0; return drawTopFrame(c, topA); }
-  if (topDrag) topA.dist = topT.dist;   // the dragged line tracks the pointer exactly
-  if (!topRaf){ topLast = performance.now(); topRaf = requestAnimationFrame(topTick); }
+/* Eases numbers (and number arrays) in T toward their targets with a ~70 ms time constant, redrawing each frame. */
+const tweens = {};
+function tween(id, T, draw, snap){
+  const s = tweens[id] ||= {raf:0};
+  s.T = T; s.draw = draw;
+  if (!s.A || matchMedia('(prefers-reduced-motion: reduce)').matches){ s.A = structuredClone(T); cancelAnimationFrame(s.raf); s.raf = 0; return draw(s.A); }
+  for (const key of snap || []) s.A[key] = T[key];
+  if (!s.raf){ s.last = performance.now(); s.raf = requestAnimationFrame(t => tweenTick(s, t)); }
 }
-function topTick(t){
-  const k = 1 - Math.exp(-Math.max(0, t - topLast)/70); topLast = t; let moving = false;   // ~70 ms time constant, frame-rate independent
+function tweenTick(s, t){
+  const k = 1 - Math.exp(-Math.max(0, t - s.last)/70); s.last = t; let moving = false;
   const ease = (a, b) => { const v = a + (b - a)*k; if (Math.abs(b - v) > 1e-3*Math.max(1, Math.abs(b))){ moving = true; return v; } return b; };
-  for (const key in topT) topA[key] = Array.isArray(topT[key]) ? topT[key].map((b,i) => ease(topA[key][i], b)) : ease(topA[key], topT[key]);
-  drawTopFrame(topC, topA);
-  topRaf = moving ? requestAnimationFrame(topTick) : 0;
+  for (const key in s.T) s.A[key] = Array.isArray(s.T[key]) ? s.T[key].map((b,i) => ease(s.A[key][i], b)) : ease(s.A[key], s.T[key]);
+  s.draw(s.A);
+  s.raf = moving ? requestAnimationFrame(t => tweenTick(s, t)) : 0;
+}
+function drawTop(c){
+  const T = {selH:c.sel.h, stkH:c.stk.h, near:c.near, far:Math.min(c.far, 1e4), focus:S.focus, dist:S.dist, dori:DORI.map(([,v]) => S.f/(v*c.sd.p))};
+  tween('top', T, A => drawTopFrame(c, A), topDrag ? ['dist'] : []);   // the dragged line tracks the pointer exactly
 }
 
 /* ---------- scene views ---------- */
-function drawScene(cv, f, k, circle, sd, c){
+function drawScene(cv, f, k, circle, sd){
+  tween(cv.id, {f, k, circle, w:sd.w, h:sd.h, d:sd.d, dist:S.dist}, A => drawSceneFrame(cv, A));
+}
+function drawSceneFrame(cv, {f, k, circle, dist, ...sd}){
   cv.height = Math.round(cv.width*sd.h/sd.w);
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
-  const rmax = Math.hypot(sd.w/2, sd.h/2), sc = W/sd.w, camH = S.dist < 8 ? 1.7 : 3;
+  const rmax = Math.hypot(sd.w/2, sd.h/2), sc = W/sd.w, camH = dist < 8 ? 1.7 : 3;
   const proj = (X,Y,Z) => {
     const x = f*X/Z, y = f*Y/Z, r = Math.hypot(x,y), g = 1 + k/100*(r/rmax)*(r/rmax);
     return [W/2 + x*g*sc, H/2 - y*g*sc];
@@ -593,7 +601,7 @@ function drawScene(cv, f, k, circle, sd, c){
   ctx.fillStyle = gr; ctx.fillRect(0,hy,W,H-hy);
   ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1;
   const poly = pts => { ctx.beginPath(); pts.forEach((q,i) => i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke(); };
-  const gs = S.dist < 8 ? 0.5 : 5;
+  const gs = dist < 8 ? 0.5 : 5;
   for (let X=-40; X<=40; X+=gs){
     const pts = []; for (let i=0;i<=60;i++){ const Z = 1*Math.pow(400, i/60); pts.push(proj(X,-camH,Z)); } poly(pts);
   }
@@ -602,7 +610,7 @@ function drawScene(cv, f, k, circle, sd, c){
     const pts = []; for (let i=0;i<=40;i++){ pts.push(proj(-100+200*i/40,-camH,Z)); } poly(pts);
   }
   const people = [[10,-3],[18,2.5],[30,-4],[45,3],[70,-5],[100,4],[150,-6],[220,5]].map(p => ({Z:p[0],X:p[1],t:false}));
-  people.push({Z:S.dist, X:0, t:true});
+  people.push({Z:dist, X:0, t:true});
   people.sort((a,b) => b.Z-a.Z);
   const person = (X,Z,col,out) => {
     const foot = proj(X,-camH,Z), head = proj(X,-camH+1.7,Z), h = foot[1]-head[1];
@@ -739,8 +747,8 @@ function update(){
   const c = calc();
   renderCards(c);
   drawTop(c);
-  drawScene($('#sceneReference'), STOCK.f, STOCK.k, Math.max(STOCK.circle, c.sd.d*1.5), c.sd, c);
-  drawScene($('#sceneSel'), S.f, S.k, S.circle, c.sd, c);
+  drawScene($('#sceneReference'), STOCK.f, STOCK.k, Math.max(STOCK.circle, c.sd.d*1.5), c.sd);
+  drawScene($('#sceneSel'), S.f, S.k, S.circle, c.sd);
   drawSensor(c);
   drawTarget($('#tgtReference'), c.tgtStk.w, c.tgtStk.h, c.shStk.sigmaPx);
   drawTarget($('#tgtSel'), c.tgtSel.w, c.tgtSel.h, c.shSel.sigmaPx);
