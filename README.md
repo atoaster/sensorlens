@@ -2,7 +2,15 @@
 
 An interactive, educational page showing how a lens changes what a camera sensor sees: field of view, pixels on target, depth of field, image-circle coverage, distortion and effective resolution.
 
-Everything is a single static file: `site/index.html`. Open it in a browser; no build step.
+The page is a handful of static files in `site/`. Open `site/index.html` in a browser; no build step.
+
+- `index.html`: markup
+- `style.css`: styles
+- `model.js`: data and optics; touches nothing on the page, so it also loads outside a browser
+- `views.js`: canvas drawing
+- `app.js`: controls, readouts and wiring
+
+The scripts are plain (not modules) and load in that order, so the page still works from disk.
 
 ## Model
 
