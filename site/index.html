@@ -168,7 +168,9 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
       <p>A simple lens gets its focal length from its glass (index <math><mi>n</mi></math>) and the curve of its two surfaces (radii <math><msub><mi>R</mi><mn>1</mn></msub></math>, <math><msub><mi>R</mi><mn>2</mn></msub></math>). The diagram draws one symmetric element in <math><mi>n</mi><mo>=</mo><mn>1.5</mn></math> glass, so each surface has radius <math><mi>f</mi></math>.</p></details>
     <details><summary>F-number</summary>
       <div class="eq"><math displaystyle="true"><mi>N</mi><mo>=</mo><mfrac><mrow><mi>f</mi></mrow><mrow><mi>D</mi></mrow></mfrac></math></div>
-      <p><math><mi>D</mi></math> is the aperture, the diameter of the lens opening. Lower <math><mi>N</mi></math>: more light, less depth of field. Higher: more diffraction.</p></details>
+      <p><math><mi>D</mi></math> is the aperture, the diameter of the lens opening. Lower <math><mi>N</mi></math>: more light, less depth of field. Higher: more diffraction.</p>
+      <div class="eq"><math displaystyle="true"><msub><mi>d</mi><mtext>Airy</mtext></msub><mo>=</mo><mn>2.44</mn><mspace width="0.17em"/><mi>λ</mi><mi>N</mi></math></div>
+      <p>Diffraction spreads every point into a disc this wide (<math><mi>λ</mi><mo>=</mo><mn>0.55</mn></math> µm, green light). With no lens the opening itself is the spot, so a pinhole camera is sharpest where the two match: <math><mi>D</mi><mo>=</mo><msqrt><mrow><mn>2.44</mn><mspace width="0.17em"/><mi>λ</mi><mi>f</mi></mrow></msqrt></math>.</p></details>
     <details><summary>Image circle</summary>
       <div class="eq"><math displaystyle="true"><msub><mi>d</mi><mtext>circle</mtext></msub><mo>≥</mo><msqrt><msup><mi>w</mi><mn>2</mn></msup><mo>+</mo><msup><mi>h</mi><mn>2</mn></msup></msqrt></math></div>
       <p>The circle must cover the sensor diagonal, or corners go dark.</p></details>
@@ -277,11 +279,11 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   let vals = [];
   if (log) for (let i=0;i<=240;i++) vals.push(rnd(min*Math.pow(max/min,i/240)));
   else { const st = Math.max(step, niceStep((max-min)/300)); for (let v=Math.ceil(min/st)*st; v<=max+1e-9; v+=st) vals.push(rnd(v)); }
-  vals = [...new Set([rnd(min), ...vals, rnd(max)])].sort((x,y) => x-y);
+  vals = [...new Set([rnd(min), ...vals, rnd(max), ...(opt.more || [])])].sort((x,y) => x-y);   // more: extra values past max
   const d = document.createElement('div'); d.className = 'ctrl';
   d.innerHTML = '<div class="lbl"><label id="l_'+key+'">'+label+' <span class="unit">'+unit+'</span></label></div>'+
     '<div class="wrow"><button type="button" aria-label="Decrease '+label+'">‹</button>'+
-    '<div class="wheel" id="w_'+key+'" tabindex="0" role="spinbutton" aria-labelledby="l_'+key+'" aria-valuemin="'+min+'" aria-valuemax="'+max+'"><div class="track"></div></div>'+
+    '<div class="wheel" id="w_'+key+'" tabindex="0" role="spinbutton" aria-labelledby="l_'+key+'" aria-valuemin="'+min+'" aria-valuemax="'+vals.at(-1)+'"><div class="track"></div></div>'+
     '<button type="button" aria-label="Increase '+label+'">›</button></div>';
   parent.appendChild(d);
   const w = d.querySelector('.wheel'), tr = w.firstChild, [dec, inc] = d.querySelectorAll('.wrow button');
@@ -351,7 +353,7 @@ const isActive = p => !S.noLens && p.f===S.f && p.N===S.N && p.circle===S.circle
 function buildControls(){
   const L = $('#lensCtrls');
   addCtrl(L,'f','Focal length',F_MIN,F_MAX,0.05,'mm');
-  addCtrl(L,'N','F-number',1.2,8,0.1,'f/',{dp:1});
+  addCtrl(L,'N','F-number',1.2,8,0.1,'f/',{dp:1, more:[9,10,11,13,14,16,18,20,22,25,29,32,36,40,45,51,57,64,72,81,90,102,114,128,144,161,181,203,228,256]});   // third stops past f/8: openings small enough for a pinhole
   addCtrl(L,'circle','Image circle',3,20,0.1,'mm',{dp:1});
   addCtrl(L,'k','Distortion',-25,5,0.05,'%');
   addCtrl(L,'mp','Lens resolution',1,24,0.5,'MP',{dp:1});
@@ -404,6 +406,7 @@ function sensorDims(){
 function fov(f, sd){
   return {h:deg(2*Math.atan(sd.w/2/f)), v:deg(2*Math.atan(sd.h/2/f)), d:deg(2*Math.atan(sd.d/2/f))};
 }
+const airyUm = N => 2.44*0.55*N;   // Airy disc diameter, µm: what diffraction at the opening spreads a point into (green light)
 function sharpness(N, mp, defocusUm, sd, circle){
   const nyq = 1/(2*sd.p), lam = 0.00055;
   const mDiff = v => { const x = v*lam*N; return x>=1 ? 0 : 2/Math.PI*(Math.acos(x)-x*Math.sqrt(1-x*x)); };
@@ -416,10 +419,10 @@ function sharpness(N, mp, defocusUm, sd, circle){
   let eff = nyq;
   if (mN < 0.3){ let lo = 0, hi = nyq; for (let i=0;i<40;i++){ const m=(lo+hi)/2; if (tot(m)>0.3) lo=m; else hi=m; } eff = lo; }
   const sensorMP = SENSOR_PX.w*SENSOR_PX.h/1e6;
-  const mB = mDiff(nyq)*mLens(nyq);   // defocus is a Gaussian of σ = spot/4, added directly so heavy blur is not capped by the MTF floor
-  const sigmaPx = Math.hypot(mB>0.999 ? 0 : Math.sqrt(-Math.log(Math.max(mB,1e-4))/(2*Math.PI*Math.PI))/nyq/sd.p, dd/4/sd.p);
+  const mB = mDiff(nyq)*mLens(nyq);   // defocus is a Gaussian of σ = spot/4, added directly so heavy blur is not capped by the MTF floor; past the diffraction cutoff the Airy disc takes over the same way
+  const sigmaPx = Math.hypot(Math.max(mB>0.999 ? 0 : Math.sqrt(-Math.log(Math.max(mB,1e-4))/(2*Math.PI*Math.PI))/nyq/sd.p, airyUm(N)/4000/sd.p), dd/4/sd.p);
   return {mN, mDiff:mDiff(nyq), mLens:mLens(nyq), mDef:mDef(nyq), effMP:sensorMP*(eff/nyq)*(eff/nyq), sigmaPx,
-          airy:2.44*0.55*N};
+          airy:airyUm(N)};
 }
 function blurUm(f, N, focusM, distM){
   const s = focusM*1000, d = distM*1000;
@@ -443,8 +446,9 @@ function calc(){
   const sel = fov(S.f, sd), stk = fov(STOCK.f, sd);
   const pxm = f => f/(S.dist*p);               // pixels per metre at target distance
   const D = dof(S.f, S.N, sd, S.focus);
-  const spotUm = S.noLens ? 1000*(S.f/S.N)*(1 + S.f/(S.dist*1000))   // no lens: light from a point crosses the opening and lands as a spot of about its size
+  const geoUm = S.noLens ? 1000*(S.f/S.N)*(1 + S.f/(S.dist*1000))   // no lens: light from a point crosses the opening and lands as a spot of about its size
     : Math.hypot(S.defocus, blurUm(S.f, S.N, S.focus, S.dist));
+  const spotUm = S.noLens ? Math.hypot(geoUm, airyUm(S.N)) : geoUm;   // a small opening also spreads the light by diffraction: together they make a pinhole camera's blur
   const cov = coverage(sd, S.circle);
   return {
     sd, sel, stk,
@@ -455,8 +459,8 @@ function calc(){
     ppd:(Math.PI/180)*S.f/p, ppdStk:(Math.PI/180)*STOCK.f/p,
     pupil:S.f/S.N, stops:2*Math.log2(S.N/STOCK.N), light:Math.pow(STOCK.N/S.N,2),
     hyper:D.Hh, near:D.near, far:D.far,
-    spotUm,
-    shSel:sharpness(S.N, S.noLens ? Infinity : S.mp, spotUm, sd, S.circle),
+    spotUm, geoUm,
+    shSel:sharpness(S.N, S.noLens ? Infinity : S.mp, geoUm, sd, S.circle),   // diffraction enters through N
     cov, usableMP:cov*SENSOR_PX.w*SENSOR_PX.h/1e6
   };
 }
@@ -475,8 +479,8 @@ function renderCards(c){
     card('Pixels on target', fx(c.tgtSel.w,0)+' × '+fx(c.tgtSel.h,0)+' px', 'Ref '+fx(c.tgtStk.w,0)+' × '+fx(c.tgtStk.h,0)+' px · '+fx(c.mmPerPx,1)+' mm/px'),
     card('Density', fx(c.pxmSel,0)+' px/m', cls+' (ref '+doriClass(c.pxmStk)+')', clsCss),
     card('View at '+S.dist+' m', viewAt(c.sel,S.dist), 'Ref '+viewAt(c.stk,S.dist)),
-    card('Aperture', 'f/'+fx(S.N,1), '×'+fx(c.light,2)+' light vs ref'),
-    S.noLens ? card('Depth of field', 'None', 'No lens: nothing is brought to focus', 'bad') : card('Depth of field', fx(c.near,1)+' to '+fx(c.far,1)+' m', 'Hyperfocal '+fx(c.hyper,0)+' m'),
+    card('Aperture', 'f/'+fx(S.N,1), c.light < .1 ? '1/'+Math.round(1/c.light)+' of the light vs ref' : '×'+fx(c.light,2)+' light vs ref'),
+    S.noLens ? card('Depth of field', 'None', 'No lens: every distance is blurred alike', 'bad') : card('Depth of field', fx(c.near,1)+' to '+fx(c.far,1)+' m', 'Hyperfocal '+fx(c.hyper,0)+' m'),
     card('Effective resolution', '≈ '+fx(c.shSel.effMP,1)+' MP', 'MTF at Nyquist '+fx(c.shSel.mN*100,0)+'%', c.shSel.effMP<0.6*SENSOR_PX.w*SENSOR_PX.h/1e6?'bad':''),
     card('Coverage', fx(c.cov*100,0)+'%', fx(c.usableMP,1)+' of '+fx(SENSOR_PX.w*SENSOR_PX.h/1e6,1)+' MP lit', coverBad?'bad':'ok')
   ];
@@ -493,7 +497,8 @@ function renderCards(c){
     rows += '<tr><td><i class="sw" style="background:var('+col+')"></i>'+n+'</td><td>'+v+' px/m</td><td>'+fx(S.f/(v*c.sd.p),0)+' m</td><td>'+fx(STOCK.f/(v*c.sd.p),0)+' m</td></tr>';
   }
   $('#dori').innerHTML = rows;
-  let note = S.noLens ? 'Only the opening is left: nothing bends the light. F-number sets its size.' : '';
+  const nPin = Math.sqrt(S.f*1000/airyUm(1));   // opening = Airy disc: the sharpest a hole can be
+  let note = S.noLens ? 'Only the opening is left: nothing bends the light. F-number sets its size. A pinhole camera is sharpest near f/'+Math.round(nPin)+' ('+fx(1000*S.f/nPin,0)+' µm opening); smaller still, and diffraction spreads the light again.' : '';
   $('#noLens').classList.toggle('active', S.noLens); $('#noLens').setAttribute('aria-pressed', S.noLens);
   document.querySelectorAll('#presets button[data-i]').forEach(b => {
     const p = PRESETS[b.dataset.i], on = isActive(p);
@@ -713,8 +718,10 @@ function drawLensFrame(A){
   ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xs,yd); ctx.lineTo(xl,yd); ctx.stroke();   // focal length
   for (const [x,d] of [[xs,7],[xl,-7]]){ ctx.beginPath(); ctx.moveTo(x,yd); ctx.lineTo(x+d,yd-4); ctx.lineTo(x+d,yd+4); ctx.fill(); }
   const xa = xl + e + sag + 12, a = Math.min(7, hl);   // aperture: the gap between the blades, measured beside the lens
-  ctx.beginPath(); ctx.moveTo(xa,cy-hl); ctx.lineTo(xa,cy+hl); ctx.stroke();
-  for (const [y,d] of [[cy-hl,a],[cy+hl,-a]]){ ctx.beginPath(); ctx.moveTo(xa,y); ctx.lineTo(xa-4,y+d); ctx.lineTo(xa+4,y+d); ctx.fill(); }
+  if (hl >= 3){   // a pinhole is too small to measure with an arrow; its label still gives the size
+    ctx.beginPath(); ctx.moveTo(xa,cy-hl); ctx.lineTo(xa,cy+hl); ctx.stroke();
+    for (const [y,d] of [[cy-hl,a],[cy+hl,-a]]){ ctx.beginPath(); ctx.moveTo(xa,y); ctx.lineTo(xa-4,y+d); ctx.lineTo(xa+4,y+d); ctx.fill(); }
+  }
   const spot = c.spotUm/S.pitch, sgn = S.dist < S.focus ? -1 : 1, len = mm => mm < 1 ? fx(mm*1000, mm < .01 ? 1 : 0)+' µm' : fx(mm,2)+' mm';
   const cm = spot*S.pitch/1000, gap = cm*(S.f*S.focus*1000/(S.focus*1000-S.f))/(S.f/S.N + sgn*cm);   // mm from the sensor to where the rays meet: spot = aperture × gap ÷ (lens to meeting point)
   const gapTxt = gap > 0 && isFinite(gap) ? len(gap) : '';
@@ -727,8 +734,9 @@ function drawLensFrame(A){
   ctx.strokeStyle = css('--bg'); ctx.lineWidth = 4; ctx.lineJoin = 'round';
   const halo = (s, x, y) => { ctx.strokeText(s, x, y); ctx.fillText(s, x, y); };   // labels the rays can cross keep a background outline
   const out = !S.noLens && Math.abs(yi-cy) > hs, yc1 = cy+BH/2+18;
-  ctx.fillStyle = spot < .05 && !out ? css('--good') : ink;
-  ctx.fillText(S.noLens ? 'no lens: nothing bends the light, so this point lands as a spot '+fx(spot,0)+' px wide ('+len(cm)+')' : out ? 'this point is out of frame: its light misses the sensor' : spot < .05 ? 'in focus: the rays meet on the sensor' : 'the rays '+(sgn < 0 ? 'would meet ' : 'meet ')+gapTxt+(sgn < 0 ? ' behind' : ' in front of')+' the sensor: blur spot '+fx(spot,1)+' px ('+fx(spot*S.pitch,1)+' µm), drawn enlarged', 8, 12);
+  const airy = c.shSel.airy/S.pitch, soft = airy > 4;   // diffraction alone spreads a point over more than four pixels
+  ctx.fillStyle = spot < .05 && !out && !soft ? css('--good') : ink;
+  ctx.fillText(S.noLens ? 'no lens: light from this point lands as a spot '+fx(spot,0)+' px wide ('+len(cm)+'): '+len(c.geoUm/1000)+' from the size of the opening, '+len(c.shSel.airy/1000)+' from diffraction' : out ? 'this point is out of frame: its light misses the sensor' : spot < .05 ? 'in focus: the rays meet on the sensor'+(soft ? ', but diffraction at f/'+S.N+' spreads the point over '+fx(airy,0)+' px' : '') : 'the rays '+(sgn < 0 ? 'would meet ' : 'meet ')+gapTxt+(sgn < 0 ? ' behind' : ' in front of')+' the sensor: blur spot '+fx(spot,1)+' px ('+fx(spot*S.pitch,1)+' µm), drawn enlarged', 8, 12);
   ctx.fillStyle = ink; ctx.fillText('what the sensor records', 8, yc1);
   ctx.fillStyle = muted; ctx.fillText(Math.round(c.tgtSel.w)+' × '+Math.round(c.tgtSel.h)+' px'+(zz > 1.05 ? ', magnified ×'+zz.toFixed(1) : zz < .95 ? ', shown at '+Math.round(zz*100)+'%' : ''), 8, yc1+15);
   halo(S.noLens ? 'no lens ↔' : 'lens ↔', xl+6, cy+hl+BL+12);   // ↔: it can be dragged
