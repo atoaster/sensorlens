@@ -131,7 +131,7 @@ function buildControls(){
   addCtrl(T,'objH','Target height',0.05,6,0.01,'m');
   addCtrl($('#focusCtrls'),'focus','Focus distance',0.5,300,0.1,'m',{log:true,dp:1});
   $('#w_focus').addEventListener('input', afStop);   // focusing by hand takes over from the motor
-  $('#af').addEventListener('click', autofocus);
+  $('#af').addEventListener('click', autofocus); $('#af2').addEventListener('click', autofocus);   // the same trigger beside the wheel and on the lens view
   buildPresetButtons();
   $('#cmp').addEventListener('click', e => { if (e.target.closest('a')) return; const tr = e.target.closest('tr[data-i]'); if (tr) applyPreset(+tr.dataset.i); });
   const fb = $('#fmtBtns'); fb.innerHTML = '<span>Set image circle to:</span>';
@@ -208,7 +208,7 @@ function renderCompare(c){
 /* ---------- update ---------- */
 function update(){
   SENSOR_PX.w = S.resW; SENSOR_PX.h = S.resH;
-  $('#afRow').hidden = !SENSORS[$('#sensorSel').value]?.af; $('#af').disabled = S.noLens;
+  $('#afRow').hidden = $('#af2').hidden = !SENSORS[$('#sensorSel').value]?.af; $('#af').disabled = $('#af2').disabled = S.noLens;
   $('#afNote').textContent = afRaf ? 'Focusing: the motor is moving the lens.' : S.focus === S.dist ? 'Focused on the target. Autofocus is off, so the lens stays there if the target moves.'
     : 'Autofocus is off: the lens stays focused at '+S.focus+' m until triggered.';
   document.querySelectorAll('.referenceName').forEach(e => { e.textContent = STOCK.f+' mm f/'+STOCK.N; });
