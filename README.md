@@ -9,7 +9,8 @@ Everything is a single static file: `site/index.html`. Open it in a browser; no 
 - Geometry (FOV, pixels per metre, depth of field) uses standard thin-lens formulas.
 - Sensor size is derived from resolution × pixel pitch.
 - Sharpness combines diffraction, a lens-resolution MTF and defocus blur; it is illustrative, not a measurement.
-- Sensor and lens presets are typical values for each format, not specific products.
+- Generic sensor and lens presets are typical values for each format, not specific products.
+- Camera modules (IMX219, IMX708, IMX477, IMX296, OV5647) use published sensor and lens figures; their distortion and image circle are estimates.
 
 ## Deployment
 

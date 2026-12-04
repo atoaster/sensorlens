@@ -45,7 +45,8 @@ button.active{background:var(--accent);border-color:var(--accent);color:#fff}
 .wheel span.on{color:var(--ink);font-weight:650}
 /* span width, not only flex-basis: Firefox sizes the max-content track from item widths; without it the track is too short to centre the last values */
 .unit{color:var(--muted);font-weight:400}
-input[disabled]{opacity:.45}
+input[disabled],button[disabled]{opacity:.45}
+button[disabled]{cursor:default}
 select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;width:100%}
 .help{color:var(--muted);font-size:12px;margin-top:2px}
 #presetNote,#sensorNote{min-height:1.45em}   /* reserve the line so the layout doesn't jump when it empties */
@@ -94,7 +95,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
   <div id="lensCtrls"></div>
 
   <h2>Sensor</h2>
-  <div class="ctrl"><div class="lbl"><label for="sensorSel">Format</label></div><select id="sensorSel"></select><div class="help" id="sensorNote"></div></div>
+  <div class="ctrl"><div class="lbl"><label for="sensorSel">Camera or format</label></div><select id="sensorSel"></select><div class="help" id="sensorNote"></div></div>
   <div id="sensorCtrls"></div>
   <div class="help" id="sensorInfo"></div>
 
@@ -103,6 +104,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
     <select id="target"></select></div>
   <div id="targetCtrls"></div>
   <div id="focusCtrls"></div>
+  <div class="ctrl" id="afRow" hidden><button id="af" type="button">Autofocus</button><div class="help" id="afNote"></div></div>
   <button id="setRef" type="button">Set as reference</button>
   <button id="reset" type="button">Reset</button>
 </aside>
@@ -131,7 +133,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
 
   <section class="panel">
     <h3>Pixels on target, lens and sensor</h3>
-    <p class="sub">Right: the real target. Left: what the sensor records, at its actual pixel count and blur. Light is traced from one point, which tours the target by itself; hover either picture to place it yourself. The aperture stop blocks the rest. Drag the lens to change the focal length. Focal length is the lens-to-sensor distance; F-number is focal length ÷ aperture. Target distance and blur spot are not to scale.</p>
+    <p class="sub">Right: the real target. Left: what the sensor records, at its actual pixel count and blur. Light is traced from one point, which tours the target by itself; hover either picture to place it yourself. The aperture stop blocks the rest. Drag the lens to change the focal length. Focal length is the distance from the lens to where the light meets, which is on the sensor when in focus; F-number is focal length ÷ aperture. Target distance, blur spot and focus travel are not to scale.</p>
     <canvas id="lens" width="1000" height="340" role="img" aria-label="Side view. On the right, the real target. Light from one point on it fans out; the aperture stop blocks all but the part that passes through the lens, which is bent to a point on the sensor. On the left, the image the sensor records, with its pixel count and blur. Labels give the focal length, the aperture and the size of the blur spot."></canvas>
   </section>
 
@@ -200,25 +202,42 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
 "use strict";
 const SENSOR_PX = {w:3840, h:2160};
 const STOCK = {f:2.8, N:2.0, k:-12, mp:8, defocus:0, circle:9.0};
-// Generic sensor formats with typical pixel counts and pitches (not specific products).
+// Camera modules use the published sensor and lens figures; their distortion and image circle are estimates, and so is lens resolution where the lens is built in.
+// focus: where the lens is set when the camera is chosen. af: the lens is motorised and can focus itself.
+// Generic formats have typical pixel counts and pitches (not specific products).
 const SENSORS = {
-  s14:{name:'1/4" · 8 MP · 1.12 µm', short:'1/4" 8 MP', w:3280, h:2464, pitch:1.12,
+  imx219:{g:'Camera modules', name:'IMX219 · Camera Module 2', short:'IMX219', w:3280, h:2464, pitch:1.12, focus:2,
+    reference:{f:3.04, N:2.0, circle:4.8, k:-1, mp:8},
+    note:'Raspberry Pi Camera Module 2: 3.04 mm f/2.0 lens, focus preset (2 m here).'},
+  imx708:{g:'Camera modules', name:'IMX708 · Camera Module 3 (autofocus)', short:'IMX708', w:4608, h:2592, pitch:1.4, focus:300, af:true,
+    reference:{f:4.74, N:1.8, circle:7.6, k:-1, mp:12},
+    note:'Raspberry Pi Camera Module 3: 4.74 mm f/1.8 lens on a voice coil motor. Autofocus starts off, the lens resting at far focus.'},
+  imx477:{g:'Camera modules', name:'IMX477 · HQ Camera + 6 mm lens', short:'IMX477', w:4056, h:3040, pitch:1.55,
+    reference:{f:6, N:1.2, circle:8.0, k:-3, mp:3},
+    note:'Raspberry Pi HQ Camera with the 6 mm f/1.2 CS-mount lens. The lens is rated 3 MP, so it limits the 12 MP sensor.'},
+  imx296:{g:'Camera modules', name:'IMX296 · Global Shutter Camera + 6 mm lens', short:'IMX296', w:1456, h:1088, pitch:3.45,
+    reference:{f:6, N:1.2, circle:8.0, k:-3, mp:3},
+    note:'Raspberry Pi Global Shutter Camera with the same 6 mm lens. Large pixels, few of them.'},
+  ov5647:{g:'Camera modules', name:'OV5647 · Camera Module 1', short:'OV5647', w:2592, h:1944, pitch:1.4, focus:2,
+    reference:{f:3.6, N:2.9, circle:4.7, k:-1, mp:5},
+    note:'Raspberry Pi Camera Module 1, widely cloned: 3.6 mm f/2.9 lens, fixed focus (2 m here).'},
+  s14:{g:'Generic formats', name:'1/4" · 8 MP · 1.12 µm', short:'1/4" 8 MP', w:3280, h:2464, pitch:1.12,
     reference:{f:3.0, N:2.0, circle:4.6, k:-3, mp:8},
     def:{f:4.0, N:2.0, circle:4.6, k:-2, mp:8},
     note:'Phone-style. Fine detail, little light per pixel.'},
-  s28:{name:'1/2.8" · 2 MP · 2.9 µm', short:'1/2.8" 2 MP', w:1920, h:1080, pitch:2.9,
+  s28:{g:'Generic formats', name:'1/2.8" · 2 MP · 2.9 µm', short:'1/2.8" 2 MP', w:1920, h:1080, pitch:2.9,
     reference:{f:2.8, N:1.6, circle:6.4, k:-12, mp:2},
     def:{f:6.0, N:1.6, circle:6.4, k:-2, mp:2},
     note:'1080p security. Good low light, few pixels.'},
-  s23:{name:'1/2.3" · 12 MP · 1.55 µm', short:'1/2.3" 12 MP', w:4000, h:3000, pitch:1.55,
+  s23:{g:'Generic formats', name:'1/2.3" · 12 MP · 1.55 µm', short:'1/2.3" 12 MP', w:4000, h:3000, pitch:1.55,
     reference:{f:4.0, N:2.0, circle:7.8, k:-5, mp:12},
     def:{f:6.0, N:2.0, circle:7.8, k:-2, mp:12},
     note:'Compact / action camera, 4:3.'},
-  s18:{name:'1/1.8" · 8 MP · 2.0 µm', short:'1/1.8" 8 MP', w:3840, h:2160, pitch:2.0,
+  s18:{g:'Generic formats', name:'1/1.8" · 8 MP · 2.0 µm', short:'1/1.8" 8 MP', w:3840, h:2160, pitch:2.0,
     reference:{f:2.8, N:2.0, circle:9.0, k:-12, mp:8},
     def:{f:6.0, N:2.4, circle:9.0, k:-1.5, mp:8},
     note:'4K embedded / machine vision.'},
-  s1:{name:'1" · 20 MP · 2.4 µm', short:'1" 20 MP', w:5472, h:3648, pitch:2.4,
+  s1:{g:'Generic formats', name:'1" · 20 MP · 2.4 µm', short:'1" 20 MP', w:5472, h:3648, pitch:2.4,
     reference:{f:10, N:2.8, circle:16, k:-2, mp:20},
     def:{f:16, N:2.8, circle:16, k:-0.5, mp:20},
     note:'Large format. 9 mm-circle lenses vignette here.'}
@@ -334,14 +353,30 @@ function buildPresetButtons(){
   pb.insertAdjacentHTML('beforeend', '<div class="pg">Without a lens</div><button type="button" id="noLens">No lens</button>');
   $('#noLens').addEventListener('click', () => { S.noLens = !S.noLens; update(); });
 }
+/* One-shot autofocus: the motor drives the lens until the target is in focus. Lens travel is linear in 1/distance, so that is what is eased. */
+let afRaf = 0;
+const afStop = () => { cancelAnimationFrame(afRaf); afRaf = 0; };
+function autofocus(){
+  afStop();
+  const a = 1/S.focus, b = 1/S.dist, t0 = performance.now(), ms = 1400;
+  if (a === b || matchMedia('(prefers-reduced-motion: reduce)').matches){ refs.focus(S.dist); return update(); }
+  const step = now => {
+    const t = Math.min(1, Math.max(0, (now-t0)/ms)), e = t*t*(3-2*t);
+    if (t < 1){ S.focus = 1/(a + (b-a)*e); afRaf = requestAnimationFrame(step); } else { afRaf = 0; refs.focus(S.dist); }
+    update();
+  };
+  afRaf = requestAnimationFrame(step);
+}
 function applySensor(key){
   const sn = SENSORS[key]; if (!sn) return;
-  refs.resW(sn.w); refs.resH(sn.h); refs.pitch(sn.pitch);
+  afStop();
+  refs.resW(sn.w); refs.resH(sn.h); refs.pitch(sn.pitch); refs.focus(sn.focus ?? DEF.focus);
   Object.assign(STOCK, sn.reference);
   PRESETS[0] = Object.assign({g:'Reference lens', name:'Reference '+sn.reference.f+' mm f/'+sn.reference.N+' ('+sn.short+')', note:'Baseline for comparison.'}, sn.reference);
   buildPresetButtons();
-  const l = sn.def; refs.f(l.f); refs.N(l.N); refs.circle(l.circle); refs.k(l.k); refs.mp(l.mp);
-  $('#sensorSel').value = key; $('#sensorNote').textContent = sn.note;
+  const l = sn.def || sn.reference; S.noLens = false;   // a camera module starts with its own lens
+  refs.f(l.f); refs.N(l.N); refs.circle(l.circle); refs.k(l.k); refs.mp(l.mp);
+  $('#sensorSel').value = key; $('#sensorNote').textContent = sn.note + (sn.def ? '' : ' Distortion and image circle are estimates.');
   update();
 }
 function applyPreset(i){
@@ -364,7 +399,12 @@ function buildControls(){
   addCtrl(SC,'pitch','Pixel pitch',0.8,5,0.01,'µm');
   ['resW','resH','pitch'].forEach(k => $('#w_'+k).addEventListener('input', () => { $('#sensorSel').value = 'custom'; $('#sensorNote').textContent = 'Custom.'; }));
   const ss = $('#sensorSel');
-  for (const k in SENSORS){ const o = document.createElement('option'); o.value = k; o.textContent = SENSORS[k].name; ss.appendChild(o); }
+  const og = {};
+  for (const k in SENSORS){
+    const g = SENSORS[k].g, o = document.createElement('option'); o.value = k; o.textContent = SENSORS[k].name;
+    if (!og[g]){ og[g] = document.createElement('optgroup'); og[g].label = g; ss.appendChild(og[g]); }
+    og[g].appendChild(o);
+  }
   const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = 'Custom'; ss.appendChild(oc);
   ss.addEventListener('change', () => { if (ss.value !== 'custom') applySensor(ss.value); });
   const sel = $('#target');
@@ -378,6 +418,8 @@ function buildControls(){
   addCtrl(T,'objW','Target width',0.05,6,0.01,'m');
   addCtrl(T,'objH','Target height',0.05,6,0.01,'m');
   addCtrl($('#focusCtrls'),'focus','Focus distance',0.5,300,0.1,'m',{log:true,dp:1});
+  $('#w_focus').addEventListener('input', afStop);   // focusing by hand takes over from the motor
+  $('#af').addEventListener('click', autofocus);
   buildPresetButtons();
   $('#cmp').addEventListener('click', e => { if (e.target.closest('a')) return; const tr = e.target.closest('tr[data-i]'); if (tr) applyPreset(+tr.dataset.i); });
   const fb = $('#fmtBtns'); fb.innerHTML = '<span>Set image circle to:</span>';
@@ -671,7 +713,11 @@ function drawLensFrame(A){
   const cy = 150, yd = H-34, BW = 160, BH = 230, bx = W-14-BW, xs = 250, BL = 24;   // same way round as the top-down view: sensor left, scene right. BL: length of each aperture blade
   const ap = A.f/A.N;   // lens opening, mm
   const sc = Math.min((bx-84-xs)/F_MAX, 172/Math.max(A.h, ap));   // px/mm on the sensor side: fixed, unless the sensor or lens is too tall to fit
-  const xl = xs + A.f*sc, L = xl-xs, hs = A.h/2*sc, hl = ap/2*sc;
+  const L = A.f*sc, hs = A.h/2*sc, hl = ap/2*sc;   // L: the focal length, from the lens to where light from a far point meets
+  // out of focus, the lens sits off its focused position by as much as the light meets off the sensor. That is microns, so it is drawn enlarged: 15 µm already shows as most of the travel
+  const dir = Math.sign(A.spot), cmm = Math.abs(A.spot)*S.pitch/1000, den = ap + dir*cmm;   // cmm: blur spot, mm
+  const off = dir*Math.min(36, .45*L)*(1 - Math.exp(-(den > 0 ? cmm*A.f/den : Infinity)/.015))*A.lens;   // px. Positive: the lens is too far out, and the light meets in front of the sensor
+  const xl = xs + L + off, xc = xs + off, r = hl*Math.abs(off)/L;   // where the light meets, and the half-height of the blur spot it leaves on the sensor
   ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xs,cy); ctx.lineTo(bx,cy); ctx.stroke();   // optical axis
   // two pictures of the target, centred on the axis: the real thing on the right, what the sensor records on the left
   const zr = Math.min(BW/S.objW, BH/S.objH), dw = S.objW*zr, dh = S.objH*zr, oy = cy-dh/2, oxR = bx+(BW-dw)/2, oxL = 14+(BW-dw)/2;
@@ -683,11 +729,10 @@ function drawLensFrame(A){
   // light from the traced point fans out; the aperture stop blocks all but what fills the lens, which is bent toward the image point
   const px = oxR + lensPt.u*dw, py = oy + lensPt.v*dh;
   const yi = cy - (lensPt.v-.5)*A.img*sc;   // image point on the sensor: upside down, true scale
-  const dir = Math.sign(A.spot), r = Math.min(Math.abs(A.spot)*1.5, dir < 0 ? .7*hl : hs);   // blur spot half-height, drawn enlarged
-  const p = L*hl/(hl + dir*r), xc = xl-p, yc = cy + (yi-cy)*p/L;   // the rays meet p from the lens: on the sensor when in focus, else in front of it or behind it
+  const yc = cy + (yi-cy)*L/(L+off);   // the rays meet on the line from the lens centre to the image point: on the sensor when in focus, else in front of it or behind it
   const us = hl > 14 ? [-.85,-.42,0,.42,.85] : [-.85,0,.85];   // fewer rays through a small opening, so they stay separate lines
   ctx.strokeStyle = acc2; ctx.lineWidth = 1.5; ctx.beginPath();
-  const hit = u => { const yl = cy+u*hl, st = yl + (yl-py)*L/(px-xl); return st + (yi-dir*u*r - st)*A.lens; };   // where a ray through the opening at u lands; with no lens nothing bends it, so it carries straight on
+  const hit = u => { const yl = cy+u*hl, st = yl + (yl-py)*(xl-xs)/(px-xl); return st + (yi-dir*u*r - st)*A.lens; };   // where a ray through the opening at u lands; with no lens nothing bends it, so it carries straight on
   for (const u of us){ ctx.moveTo(px,py); ctx.lineTo(xl, cy+u*hl); ctx.lineTo(xs, hit(u)); }
   for (const d of [-BL*.75,-BL*.35,BL*.35,BL*.75]){ ctx.moveTo(px,py); ctx.lineTo(xl+3, cy+Math.sign(d)*hl+d); }   // stopped by the blades
   ctx.globalAlpha = .3; ctx.stroke(); ctx.globalAlpha = 1;
@@ -710,13 +755,13 @@ function drawLensFrame(A){
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(xs-3, y0-3, 6, y1-y0+6, 3); ctx.fill(); ctx.stroke();   // where the traced point's light lands
   const xm = (xl+bx)/2;
   ctx.strokeStyle = ctx.fillStyle = muted; ctx.beginPath();   // witness lines; the target distance is not to scale, so its line is broken
-  ctx.moveTo(xs,cy+hs+4); ctx.lineTo(xs,yd+6); ctx.moveTo(xl,cy+hl+BL+4); ctx.lineTo(xl,yd+6);
+  ctx.moveTo(xs,cy+hs+4); ctx.lineTo(xs,yd+6); ctx.moveTo(xl,cy+hl+BL+4); ctx.lineTo(xl,yd+6); ctx.moveTo(xc,yd-6); ctx.lineTo(xc,yd+6);
   ctx.moveTo(xl,yd); ctx.lineTo(xm-7,yd); ctx.moveTo(xm+7,yd); ctx.lineTo(bx,yd); ctx.moveTo(bx,yd-6); ctx.lineTo(bx,yd+6);
   ctx.moveTo(xm-10,yd+5); ctx.lineTo(xm-4,yd-5); ctx.moveTo(xm+4,yd+5); ctx.lineTo(xm+10,yd-5);
   ctx.moveTo(xs-14,cy); ctx.lineTo(ax,cy);   // sensor to the picture it records
   ctx.stroke(); ctx.beginPath(); ctx.moveTo(ax-2,cy); ctx.lineTo(ax+6,cy-4); ctx.lineTo(ax+6,cy+4); ctx.fill();
-  ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xs,yd); ctx.lineTo(xl,yd); ctx.stroke();   // focal length
-  for (const [x,d] of [[xs,7],[xl,-7]]){ ctx.beginPath(); ctx.moveTo(x,yd); ctx.lineTo(x+d,yd-4); ctx.lineTo(x+d,yd+4); ctx.fill(); }
+  ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xc,yd); ctx.lineTo(xl,yd); ctx.stroke();   // focal length: from the lens to where the light meets, which is off the sensor when out of focus
+  for (const [x,d] of [[xc,7],[xl,-7]]){ ctx.beginPath(); ctx.moveTo(x,yd); ctx.lineTo(x+d,yd-4); ctx.lineTo(x+d,yd+4); ctx.fill(); }
   const xa = xl + e + sag + 12, a = Math.min(7, hl);   // aperture: the gap between the blades, measured beside the lens
   if (hl >= 3){   // a pinhole is too small to measure with an arrow; its label still gives the size
     ctx.beginPath(); ctx.moveTo(xa,cy-hl); ctx.lineTo(xa,cy+hl); ctx.stroke();
@@ -747,7 +792,7 @@ function drawLensFrame(A){
   ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.fillText(S.dist+' m to target, not to scale', xm, yd+16);
   ctx.font = 'bold 13px system-ui,sans-serif'; ctx.fillStyle = ink;
   const lab = (S.noLens ? 'opening to sensor ' : 'focal length ')+S.f+' mm', labA = S.noLens ? 'opening '+fx(S.f/S.N,2)+' mm' : 'aperture '+fx(S.f/S.N,2)+' mm = f/'+fx(S.N,1), tw = ctx.measureText(labA).width/2;
-  ctx.fillText(lab, Math.max((xs+xl)/2, xs+ctx.measureText(lab).width/2-60), yd+16);
+  ctx.fillText(lab, Math.max((xc+xl)/2, xs+ctx.measureText(lab).width/2-60), yd+16);
   halo(labA, Math.min(Math.max(xl, xs+8+tw), bx-10-tw), cy-hl-BL-12);   // kept clear of the sensor and the target
 }
 
@@ -846,6 +891,9 @@ function targetImage(pw, ph, sigma){   // the target at its sensor pixel count w
 /* ---------- update ---------- */
 function update(){
   SENSOR_PX.w = S.resW; SENSOR_PX.h = S.resH;
+  $('#afRow').hidden = !SENSORS[$('#sensorSel').value]?.af; $('#af').disabled = S.noLens;
+  $('#afNote').textContent = afRaf ? 'Focusing: the motor is moving the lens.' : S.focus === S.dist ? 'Focused on the target. Autofocus is off, so the lens stays there if the target moves.'
+    : 'Autofocus is off: the lens stays focused at '+S.focus+' m until triggered.';
   document.querySelectorAll('.referenceName').forEach(e => { e.textContent = STOCK.f+' mm f/'+STOCK.N; });
   const c = calc();
   renderCards(c);
