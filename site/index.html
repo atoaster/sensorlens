@@ -131,7 +131,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding
 
   <section class="panel">
     <h3>Pixels on target, lens and sensor</h3>
-    <p class="sub">Right: the real target. Left: what the sensor records, at its actual pixel count and blur. Hover either to trace light from one point; the aperture stop blocks the rest. Drag the lens to change the focal length. Focal length is the lens-to-sensor distance; F-number is focal length ÷ aperture. Target distance and blur spot are not to scale.</p>
+    <p class="sub">Right: the real target. Left: what the sensor records, at its actual pixel count and blur. Light is traced from one point, which tours the target by itself; hover either picture to place it yourself. The aperture stop blocks the rest. Drag the lens to change the focal length. Focal length is the lens-to-sensor distance; F-number is focal length ÷ aperture. Target distance and blur spot are not to scale.</p>
     <canvas id="lens" width="1000" height="340" role="img" aria-label="Side view. On the right, the real target. Light from one point on it fans out; the aperture stop blocks all but the part that passes through the lens, which is bent to a point on the sensor. On the left, the image the sensor records, with its pixel count and blur. Labels give the focal length, the aperture and the size of the blur spot."></canvas>
   </section>
 
@@ -879,9 +879,9 @@ applySensor(DEFAULT_SENSOR);
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 })();
 update();
-(function(){   // lens view: drag the lens to change the focal length, trace light from the point under the pointer, and keep the rays flowing while on screen
+(function(){   // lens view: drag the lens to change the focal length, trace light from the point under the pointer or tour the target when nothing points at it, and keep the rays flowing while on screen
   const cv = $('#lens'); cv.style.touchAction = 'pan-y';
-  let drag = null, upd = 0;
+  let drag = null, upd = 0, held = false;   // held: the pointer is on a picture and places the traced point
   const end = () => { if (drag){ drag = null; cv.style.cursor = 'default'; } };
   const move = e => {
     const q = cv.getBoundingClientRect(), k = cv.width/q.width, x = (e.clientX-q.left)*k, y = (e.clientY-q.top)*k, g = lensGrab;
@@ -897,15 +897,23 @@ update();
       e.preventDefault(); cv.style.cursor = 'grabbing'; return;
     }
     const b = lensBoxes.find(b => x >= b.x && x <= b.x+b.w && y >= b.y && y <= b.y+b.h);   // either picture of the target sets the traced point
-    cv.style.cursor = onLens ? 'ew-resize' : b ? 'crosshair' : 'default';
+    cv.style.cursor = onLens ? 'ew-resize' : b ? 'crosshair' : 'default'; held = !!b;
     if (b){ lensPt = {u:(x-b.x)/b.w, v:(y-b.y)/b.h}; drawLensFrame(tweens.lens.A); }
   };
   cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', move);
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(t, end);
-  let raf = 0; const flow = () => { drawLensFrame(tweens.lens.A); raf = requestAnimationFrame(flow); };
+  cv.addEventListener('pointerleave', () => { held = false; });
+  let raf = 0, last = 0;
+  const flow = now => {
+    if (!held){   // nobody is pointing: the traced point wanders over the whole target, easing away from wherever the pointer left it
+      const t = now/1000, k = 1 - Math.exp(-Math.min(.05, (now-last)/1000)/.5);
+      lensPt = {u:lensPt.u + (.5 + .48*Math.sin(t/1.9) - lensPt.u)*k, v:lensPt.v + (.5 + .48*Math.sin(t/2.9) - lensPt.v)*k};   // two unrelated periods, so the path never repeats
+    }
+    last = now; drawLensFrame(tweens.lens.A); raf = requestAnimationFrame(flow);
+  };
   new IntersectionObserver(es => {
     cancelAnimationFrame(raf);
-    if (es.at(-1).isIntersecting && !matchMedia('(prefers-reduced-motion: reduce)').matches) flow();
+    if (es.at(-1).isIntersecting && !matchMedia('(prefers-reduced-motion: reduce)').matches) flow(performance.now());
   }).observe($('#lens'));
 })();
 </script>
