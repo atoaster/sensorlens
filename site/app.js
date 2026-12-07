@@ -101,7 +101,7 @@ const isActive = p => !S.noLens && p.f===S.f && p.N===S.N && p.circle===S.circle
 function buildControls(){
   const L = $('#lensCtrls');
   addCtrl(L,'f','Focal length',F_MIN,F_MAX,0.05,'mm',{info:'Lens-to-sensor distance at infinity focus. Longer = narrower view, bigger target.'});
-  addCtrl(L,'N','F-number',1.2,8,0.1,'f/',{dp:1, info:'Focal length ÷ aperture diameter. Lower = more light, shallower depth of field.', more:[9,10,11,13,14,16,18,20,22,25,29,32,36,40,45,51,57,64,72,81,90,102,114,128,144,161,181,203,228,256]});   // third stops past f/8: openings small enough for a pinhole
+  addCtrl(L,'N','F-number',1.2,8,0.1,'f/',{dp:1, info:'Focal length / aperture diameter. Lower = more light, shallower depth of field.', more:[9,10,11,13,14,16,18,20,22,25,29,32,36,40,45,51,57,64,72,81,90,102,114,128,144,161,181,203,228,256]});   // third stops past f/8: openings small enough for a pinhole
   addCtrl(L,'circle','Image circle',3,20,0.1,'mm',{dp:1,info:'Diameter of the image the lens projects. Must exceed the sensor diagonal or corners go dark.'});
   addCtrl(L,'k','Distortion',-25,5,0.05,'%',{info:'Edge magnification error. Negative = barrel (bulges out), positive = pincushion.'});
   addCtrl(L,'mp','Lens resolution',1,24,0.5,'MP',{dp:1,info:"Detail the lens can resolve. Below the sensor's MP, the lens limits sharpness."});
