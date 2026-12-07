@@ -190,7 +190,7 @@ function drawLensFrame(A){
     ctx.beginPath(); for (const u of us){ ctx.moveTo(xs, yi+u*r); ctx.lineTo(xc, yc); } ctx.globalAlpha = .3; ctx.stroke(); ctx.restore();
   }
   // the lens to scale: one symmetric element in n = 1.5 glass, whose surface radius equals the focal length (lensmaker's equation); e is half its edge thickness
-  const th = Math.asin(hl/L), sag = L - Math.sqrt(L*L - hl*hl), e = 1.5;
+  const th = Math.asin(Math.min(1, hl/L)), sag = L - Math.sqrt(Math.max(0, L*L - hl*hl)), e = 1.5;   // f/0.5: the lens closes into a sphere
   lensGrab = {x:xl, y:cy, w:Math.max(14, e+sag+6), r:hl+BL, k:Math.min((bx-84-xs)/F_MAX, 172/A.h)};   // k: px per mm of drag, the scale before a wide opening shrinks it
   ctx.beginPath(); ctx.arc(xl+e+sag-L, cy, L, -th, th); ctx.arc(xl-e-sag+L, cy, L, Math.PI-th, Math.PI+th); ctx.closePath();
   ctx.fillStyle = ctx.strokeStyle = acc; ctx.globalAlpha = .25*A.lens; ctx.fill(); ctx.globalAlpha = A.lens; ctx.stroke(); ctx.globalAlpha = 1;
