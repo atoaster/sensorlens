@@ -61,6 +61,10 @@ section.panel h3{margin:0 0 8px;font-size:15px}
 .sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 canvas{width:100%;height:auto;display:block;border-radius:6px;background:var(--bg)}
 .cvwrap{position:relative}
+.lensrow{display:flex;gap:12px;align-items:center}
+.lensrow>.cvwrap{flex:1;min-width:0}
+.frame{flex:0 0 240px}
+@media(max-width:760px){.lensrow{flex-direction:column;align-items:stretch}.frame{flex:none;width:100%;max-width:360px;align-self:center}}
 .on-canvas{position:absolute;top:2px;right:1.4%;font-size:12px;line-height:1.3;padding:2px 8px}   /* above the real target, in the strip the drawing leaves free */
 @media(max-width:760px){.on-canvas{position:static;margin:0 0 6px}}   /* the drawing is too small to carry a button: put it above */
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}

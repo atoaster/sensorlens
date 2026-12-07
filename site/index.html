@@ -49,18 +49,11 @@
   </section>
 
   <section class="panel">
-    <h3>Camera frame</h3>
-    <p class="sub">Red person = target. Grey people at 10–220 m.</p>
-    <div class="two">
-      <div><canvas id="sceneReference" width="640" height="360"></canvas><div class="cap" id="capReference"></div></div>
-      <div><canvas id="sceneSel" width="640" height="360"></canvas><div class="cap" id="capSel"></div></div>
-    </div>
-  </section>
-
-  <section class="panel">
     <h3>Pixels on target, lens and sensor</h3>
-    <p class="sub">Right: the real target. Left: what the sensor records, at its actual pixel count and blur. Light is traced from one point, which tours the target by itself; hover either picture to place it yourself. The aperture stop blocks the rest. Drag the lens to change the focal length. Focal length is the distance from the lens to where the light meets, which is on the sensor when in focus; F-number is focal length ÷ aperture. Target distance, blur spot and focus travel are not to scale.</p>
-    <div class="cvwrap"><button id="af2" class="on-canvas" type="button" hidden>Autofocus</button><canvas id="lens" width="1000" height="340" role="img" aria-label="Side view. On the right, the real target. Light from one point on it fans out; the aperture stop blocks all but the part that passes through the lens, which is bent to a point on the sensor. On the left, the image the sensor records, with its pixel count and blur. Labels give the focal length, the aperture and the size of the blur spot."></canvas></div>
+    <p class="sub">Right: the real target. Left: what the sensor records, at its actual pixel count and blur. Light is traced from one point, which tours the target by itself; hover either picture to place it yourself. The aperture stop blocks the rest. Drag the lens to change the focal length. Focal length is the distance from the lens to where the light meets, which is on the sensor when in focus; F-number is focal length ÷ aperture. Target distance, blur spot and focus travel are not to scale. Camera frame: red person = target.</p>
+    <div class="lensrow"><div class="cvwrap"><button id="af2" class="on-canvas" type="button" hidden>Autofocus</button><canvas id="lens" width="1000" height="340" role="img" aria-label="Side view. On the right, the real target. Light from one point on it fans out; the aperture stop blocks all but the part that passes through the lens, which is bent to a point on the sensor. On the left, the image the sensor records, with its pixel count and blur. Labels give the focal length, the aperture and the size of the blur spot."></canvas></div>
+      <div class="frame"><canvas id="sceneSel" width="360" height="203" role="img" aria-label="Camera frame: what the selected lens sees. Red person is the target."></canvas><div class="cap" id="capSel"></div></div>
+    </div>
   </section>
 
   <section class="panel">

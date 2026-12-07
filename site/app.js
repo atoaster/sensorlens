@@ -176,8 +176,7 @@ function renderCards(c){
     card('Image circle', fx(S.circle,1)+' mm', (coverBad?'−':'+')+fx(Math.abs(S.circle-c.sd.d),1)+' mm vs diagonal', coverBad?'bad':'ok')+
     card('Lit pixels', fx(c.usableMP,1)+' MP', fx(c.cov*100,0)+'% of sensor');
   $('#sensorInfo').textContent = fx(c.sd.w,2)+' × '+fx(c.sd.h,2)+' mm, '+fx(c.sd.d,2)+' mm diag.';
-  $('#capReference').textContent = 'Reference '+STOCK.f+' mm, '+fx(c.stk.h)+'°';
-  $('#capSel').textContent = 'Selected '+fx(S.f,2)+' mm, '+fx(c.sel.h)+'°';
+  $('#capSel').textContent = 'Camera frame, '+fx(S.f,2)+' mm, '+fx(c.sel.h)+'°';
   let rows = '<tr><th>Level</th><th>Needs</th><th>Selected</th><th>Reference</th></tr>';
   for (const [n,v,col] of DORI){
     rows += '<tr><td><i class="sw" style="background:var('+col+')"></i>'+n+'</td><td>'+v+' px/m</td><td>'+fx(S.f/(v*c.sd.p),0)+' m</td><td>'+fx(STOCK.f/(v*c.sd.p),0)+' m</td></tr>';
@@ -216,7 +215,6 @@ function update(){
   const c = calc();
   renderCards(c);
   drawTop(c);
-  drawScene($('#sceneReference'), STOCK.f, STOCK.k, Math.max(STOCK.circle, c.sd.d*1.5), c.sd);
   drawScene($('#sceneSel'), S.f, S.k, S.circle, c.sd);
   drawLens(c);
   drawSensor(c);
