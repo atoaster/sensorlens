@@ -12,7 +12,8 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   else { const st = Math.max(step, niceStep((max-min)/300)); for (let v=Math.ceil(min/st)*st; v<=max+1e-9; v+=st) vals.push(rnd(v)); }
   vals = [...new Set([rnd(min), ...vals, rnd(max), ...(opt.more || [])])].sort((x,y) => x-y);   // more: extra values past max
   const d = document.createElement('div'); d.className = 'ctrl';
-  d.innerHTML = '<div class="lbl"><label id="l_'+key+'">'+label+' <span class="unit">'+unit+'</span></label></div>'+
+  d.innerHTML = '<div class="lbl"><label id="l_'+key+'">'+label+' <span class="unit">'+unit+'</span></label>'+
+    (opt.info ? '<span class="info" tabindex="0" role="note" aria-label="'+opt.info+'" data-tip="'+opt.info+'">i</span>' : '')+'</div>'+
     '<div class="wrow"><button type="button" aria-label="Decrease '+label+'">‹</button>'+
     '<div class="wheel" id="w_'+key+'" tabindex="0" role="spinbutton" aria-labelledby="l_'+key+'" aria-valuemin="'+min+'" aria-valuemax="'+vals.at(-1)+'"><div class="track"></div></div>'+
     '<button type="button" aria-label="Increase '+label+'">›</button></div>';
@@ -99,12 +100,12 @@ function applyPreset(i){
 const isActive = p => !S.noLens && p.f===S.f && p.N===S.N && p.circle===S.circle && p.k===S.k && p.mp===S.mp;
 function buildControls(){
   const L = $('#lensCtrls');
-  addCtrl(L,'f','Focal length',F_MIN,F_MAX,0.05,'mm');
-  addCtrl(L,'N','F-number',1.2,8,0.1,'f/',{dp:1, more:[9,10,11,13,14,16,18,20,22,25,29,32,36,40,45,51,57,64,72,81,90,102,114,128,144,161,181,203,228,256]});   // third stops past f/8: openings small enough for a pinhole
-  addCtrl(L,'circle','Image circle',3,20,0.1,'mm',{dp:1});
-  addCtrl(L,'k','Distortion',-25,5,0.05,'%');
-  addCtrl(L,'mp','Lens resolution',1,24,0.5,'MP',{dp:1});
-  addCtrl(L,'defocus','Blur',0,20,0.5,'µm',{dp:1});
+  addCtrl(L,'f','Focal length',F_MIN,F_MAX,0.05,'mm',{info:'Lens-to-sensor distance at infinity focus. Longer = narrower view, bigger target.'});
+  addCtrl(L,'N','F-number',1.2,8,0.1,'f/',{dp:1, info:'Focal length ÷ aperture diameter. Lower = more light, shallower depth of field.', more:[9,10,11,13,14,16,18,20,22,25,29,32,36,40,45,51,57,64,72,81,90,102,114,128,144,161,181,203,228,256]});   // third stops past f/8: openings small enough for a pinhole
+  addCtrl(L,'circle','Image circle',3,20,0.1,'mm',{dp:1,info:'Diameter of the image the lens projects. Must exceed the sensor diagonal or corners go dark.'});
+  addCtrl(L,'k','Distortion',-25,5,0.05,'%',{info:'Edge magnification error. Negative = barrel (bulges out), positive = pincushion.'});
+  addCtrl(L,'mp','Lens resolution',1,24,0.5,'MP',{dp:1,info:"Detail the lens can resolve. Below the sensor's MP, the lens limits sharpness."});
+  addCtrl(L,'defocus','Blur',0,20,0.5,'µm',{dp:1,info:'Extra blur spot size on the sensor, e.g. from focus error or tolerances.'});
   const SC = $('#sensorCtrls');
   addCtrl(SC,'resW','Resolution width',320,8192,1,'px',{dp:0});
   addCtrl(SC,'resH','Resolution height',240,6144,1,'px',{dp:0});

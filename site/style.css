@@ -24,9 +24,13 @@ aside h2:first-child{margin-top:0;border-top:0;padding-top:0}
 button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;cursor:pointer}
 button:hover{border-color:var(--accent)}
 button.active{background:var(--accent);border-color:var(--accent);color:#fff}
-.ctrl{margin:0 0 12px}
-.lbl{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ctrl{margin:0 0 12px;position:relative}
+.lbl{display:flex;justify-content:flex-start;align-items:center;gap:8px}
 .lbl label{font-weight:600}
+.info{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border:1.5px solid var(--muted);border-radius:50%;color:var(--muted);font:italic 700 10px/1 Georgia,serif;cursor:help;vertical-align:1px}
+.info:hover,.info:focus{color:var(--ink);border-color:var(--ink);outline:none}
+.info::after{content:attr(data-tip);position:absolute;left:0;right:0;bottom:calc(100% - 2px);padding:6px 8px;border-radius:6px;background:var(--ink);color:var(--panel);font:400 12px/1.35 system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5}
+.info:hover::after,.info:focus::after{opacity:1}
 .wrow{display:flex;gap:6px;margin-top:4px}
 .wrow button{flex:0 0 36px;padding:0;font-size:18px;line-height:1}
 .wheel{flex:1;min-width:0;height:36px;overflow-x:scroll;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;border:1px solid var(--line);border-radius:8px;background:linear-gradient(var(--lit),var(--lit)) center/60px 100% no-repeat,var(--bg);mask-image:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent);touch-action:pan-x}
