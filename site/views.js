@@ -180,7 +180,14 @@ function drawLensFrame(A){
   const us = hl > 14 ? [-.85,-.42,0,.42,.85] : [-.85,0,.85];   // fewer rays through a small opening, so they stay separate lines
   ctx.strokeStyle = acc2; ctx.lineWidth = 1.5; ctx.beginPath();
   const hit = u => { const yl = cy+u*hl, st = yl + (yl-py)*(xl-xs)/(px-xl); return st + (yi-dir*u*r - st)*A.lens; };   // where a ray through the opening at u lands; with no lens nothing bends it, so it carries straight on
-  for (const u of us){ ctx.moveTo(px,py); ctx.lineTo(xl, cy+u*hl); ctx.lineTo(xs, hit(u)); }
+  const th = Math.asin(Math.min(1, hl/L)), sag = L - Math.sqrt(Math.max(0, L*L - hl*hl)), e = 1.5;   // f/0.5: the lens closes into a sphere
+  const cR = xl+e+sag-L, cL = xl-e-sag+L;   // centres of the front (right) and back (left) surfaces
+  const surf = (x0, y0, x1, y1, cx) => {   // where the line from (x0,y0) inside the glass toward (x1,y1) leaves the surface centred at cx
+    const n = Math.hypot(x1-x0, y1-y0), ux = (x1-x0)/n, uy = (y1-y0)/n, qx = x0-cx, qy = y0-cy, b = ux*qx + uy*qy;
+    const t = -b + Math.sqrt(Math.max(0, b*b - (qx*qx + qy*qy - L*L))); return [x0+ux*t, y0+uy*t];
+  };
+  // each ray bends where it enters the glass and again where it leaves; the thin-lens path in and out is kept, so the focus maths is unchanged
+  for (const u of us){ const yl = cy+u*hl, yh = hit(u); ctx.moveTo(px,py); ctx.lineTo(...surf(xl,yl,px,py,cR)); ctx.lineTo(...surf(xl,yl,xs,yh,cL)); ctx.lineTo(xs,yh); }
   for (const d of [-BL*.75,-BL*.35,BL*.35,BL*.75]){ ctx.moveTo(px,py); ctx.lineTo(xl+3, cy+Math.sign(d)*hl+d); }   // stopped by the blades
   ctx.globalAlpha = .3; ctx.stroke(); ctx.globalAlpha = 1;
   ctx.setLineDash([10,8]); ctx.lineDashOffset = -performance.now()/25 % 18; ctx.stroke(); ctx.setLineDash([]);   // dashes march toward the sensor
@@ -190,7 +197,6 @@ function drawLensFrame(A){
     ctx.beginPath(); for (const u of us){ ctx.moveTo(xs, yi+u*r); ctx.lineTo(xc, yc); } ctx.globalAlpha = .3; ctx.stroke(); ctx.restore();
   }
   // the lens to scale: one symmetric element in n = 1.5 glass, whose surface radius equals the focal length (lensmaker's equation); e is half its edge thickness
-  const th = Math.asin(Math.min(1, hl/L)), sag = L - Math.sqrt(Math.max(0, L*L - hl*hl)), e = 1.5;   // f/0.5: the lens closes into a sphere
   lensGrab = {x:xl, y:cy, w:Math.max(14, e+sag+6), r:hl+BL, k:Math.min((bx-84-xs)/F_MAX, 172/A.h)};   // k: px per mm of drag, the scale before a wide opening shrinks it
   ctx.beginPath(); ctx.arc(xl+e+sag-L, cy, L, -th, th); ctx.arc(xl-e-sag+L, cy, L, Math.PI-th, Math.PI+th); ctx.closePath();
   ctx.fillStyle = ctx.strokeStyle = acc; ctx.globalAlpha = .25*A.lens; ctx.fill(); ctx.globalAlpha = A.lens; ctx.stroke(); ctx.globalAlpha = 1;
