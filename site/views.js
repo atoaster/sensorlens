@@ -58,6 +58,12 @@ function drawTopFrame(c, A){   // A: animated geometry, eased toward c by topTic
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(dl, px, 40);
   const nearL = hx < 330; ctx.textAlign = nearL ? 'left' : 'right'; const tx = nearL ? hx+22 : hx-8; ctx.fillText((off?S.dist+' m (off scale) ':'')+viewAt(c.sel,S.dist), tx, cy+34);
   ctx.fillText(TARGETS[S.target].label+' ('+fx(c.tgtSel.h,0)+' px tall)', tx, cy+50);
+  if (!S.noLens && A.focus <= Dmax){   // focus label, vertical along its line, drawn last on a backing so nothing crosses it
+    const fl = 'focus '+fx(S.focus,1)+' m', fw = ctx.measureText(fl).width;
+    ctx.save(); ctx.translate(X(A.focus)+9, H-24); ctx.rotate(-Math.PI/2);
+    ctx.fillStyle = css('--panel'); ctx.globalAlpha = .85; ctx.beginPath(); ctx.roundRect(-3, -8, fw+6, 16, 4); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = good; ctx.textAlign = 'left'; ctx.fillText(fl, 0, 0); ctx.restore();
+  }
 }
 /* Eases numbers (and number arrays) in T toward their targets with a ~70 ms time constant, redrawing each frame. */
 const tweens = {};
