@@ -61,10 +61,20 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
 const LOCK_SVG = on => '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="'+(on ? 'M5 7V5a3 3 0 0 1 6 0v2' : 'M5 7V5a3 3 0 0 1 5.8-1')+'" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 const LENS_KEYS = ['f','N','circle','k','mp','defocus'];
 const setLens = (k, v) => { if (!locks[k]) refs[k](v); };   // presets and cameras leave locked parameters in place
-function optimise(){
-  afStop(); setLens('focus', S.dist);   // a best image starts with the lens focused on the target, unless focus is locked
+let optT = 0;
+function optimise(){   // one parameter at a time, 2 s apart, so each change can be seen; then the locks and button go away
+  afStop(); clearTimeout(optT); S.noLens = false;
   const o = optimiseLens(locks, Object.fromEntries(LENS_KEYS.map(k => [k, refs[k].vals.slice()])));
-  S.noLens = false; for (const k of LENS_KEYS) setLens(k, o[k]); update();
+  const todo = ['focus', ...LENS_KEYS].filter(k => !locks[k] && o[k] !== S[k]);
+  $('#optimise').disabled = true; document.querySelectorAll('.lock').forEach(b => b.disabled = true);
+  const done = () => { document.body.classList.remove('opt'); $('#optimise').disabled = false; document.querySelectorAll('.lock').forEach(b => b.disabled = false); };
+  const step = i => {
+    document.querySelectorAll('.ctrl.changing').forEach(e => e.classList.remove('changing'));
+    if (i === todo.length) return done();
+    const k = todo[i]; refs[k](o[k]); $('#w_'+k).closest('.ctrl').classList.add('changing'); update();
+    optT = setTimeout(() => step(i+1), 2000);
+  };
+  step(0);
 }
 
 function buildPresetButtons(){
@@ -250,7 +260,7 @@ applySensor(DEFAULT_SENSOR);
     if (!topDrag){ cv.style.cursor = onHandle(e) ? 'ew-resize' : 'default'; return; }
     const px = Math.min(cv.width-10, Math.max(topLayout.x0, toX(e)));
     const d = Math.min(300, topDrag.L, Math.max(0.5, Math.round((px - topLayout.x0)/topLayout.sc*10)/10));
-    if (d !== S.dist){ refs.dist(d); document.body.classList.add('opt'); schedule(); }   // moving the target turns on the lens optimiser
+    if (d !== S.dist){ refs.dist(d); if (!$('#optimise').disabled) document.body.classList.add('opt'); schedule(); }   // moving the target turns on the lens optimiser
   });
   const end = () => { if (!topDrag) return; topDrag = null; cv.style.cursor = 'default'; update(); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);

@@ -164,13 +164,13 @@ function calc(){
 /* Best lens for the target: unlocked parameters move to give the most resolved detail across it (pixels on it × how much of each pixel's detail survives), while it still fits the frame.
    cand: each parameter's wheel values. Among near-equal results the widest aperture wins, for the most light. */
 function optimiseLens(locked, cand){
-  const sd = sensorDims(), sensorMP = SENSOR_PX.w*SENSOR_PX.h/1e6, o = {f:S.f, N:S.N, circle:S.circle, k:S.k, mp:S.mp, defocus:S.defocus};
+  const sd = sensorDims(), sensorMP = SENSOR_PX.w*SENSOR_PX.h/1e6, o = {f:S.f, N:S.N, circle:S.circle, k:S.k, mp:S.mp, defocus:S.defocus, focus:locked.focus ? S.focus : S.dist};   // unlocked focus goes to the target
   if (!locked.k) o.k = 0;
   if (!locked.defocus) o.defocus = 0;
   if (!locked.mp) o.mp = Math.max(...cand.mp);
   if (!locked.circle) o.circle = cand.circle.find(c => c >= sd.d) ?? Math.max(...cand.circle);   // just covering the sensor: a bigger circle spreads the same lens resolution thinner
   const fits = f => { const s = f/S.dist; return S.objW*s <= .9*sd.w && S.objH*s <= .9*sd.h && Math.hypot(S.objW, S.objH)*s <= .9*o.circle; };   // target size on the sensor, mm
-  const score = (f, N) => S.objH*f/(S.dist*sd.p) * Math.sqrt(sharpness(N, o.mp, Math.hypot(o.defocus, blurUm(f, N, S.focus, S.dist)), sd, o.circle).effMP/sensorMP);
+  const score = (f, N) => S.objH*f/(S.dist*sd.p) * Math.sqrt(sharpness(N, o.mp, Math.hypot(o.defocus, blurUm(f, N, o.focus, S.dist)), sd, o.circle).effMP/sensorMP);
   let fs = locked.f ? [o.f] : cand.f.filter(fits); if (!fs.length) fs = [Math.min(...cand.f)];   // nothing fits: as wide as it goes
   const Ns = locked.N ? [o.N] : cand.N, all = [];
   for (const f of fs) for (const N of Ns) all.push({f, N, s:score(f, N)});
