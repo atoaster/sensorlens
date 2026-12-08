@@ -46,7 +46,7 @@ const SENSORS = {
     def:{f:16, N:2.8, circle:16, k:-0.5, mp:20},
     note:'Large format. 9 mm-circle lenses vignette here.'}
 };
-const DEFAULT_SENSOR = 's18';
+const DEFAULT_SENSOR = 'sc850sl';   // reCamera Pro: the page opens on, and Reset returns to, its stock lens and sensor
 const DEF = {f:6.0, N:2.4, circle:9.0, k:-1.5, mp:8, defocus:0, pitch:2.0, resW:3840, resH:2160,
              dist:2.5, target:'face', objW:0.16, objH:0.23, focus:2.5, noLens:false};
 const S = Object.assign({}, DEF);
