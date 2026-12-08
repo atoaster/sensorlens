@@ -1,7 +1,7 @@
 "use strict";
 /* Controls, readouts and wiring: builds the wheels and presets, renders the cards and tables, and redraws the views in views.js on every change. */
 
-const refs = {};
+const refs = {}, locks = {};   // locks: lens parameters the optimiser and presets leave alone
 
 /* ---------- controls ---------- */
 const IW = 60;   // wheel item width, px (matches .wheel CSS)
@@ -13,7 +13,8 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   vals = [...new Set([rnd(min), ...vals, rnd(max), ...(opt.more || [])])].sort((x,y) => x-y);   // more: extra values past max
   const d = document.createElement('div'); d.className = 'ctrl';
   d.innerHTML = '<div class="lbl"><label id="l_'+key+'">'+label+' <span class="unit">'+unit+'</span></label>'+
-    (opt.info ? '<span class="info" tabindex="0" role="note" aria-label="'+opt.info+'" data-tip="'+opt.info+'">i</span>' : '')+'</div>'+
+    (opt.info ? '<span class="info" tabindex="0" role="note" aria-label="'+opt.info+'" data-tip="'+opt.info+'">i</span>' : '')+
+    (opt.lock ? '<button type="button" class="lock optonly" aria-pressed="false" aria-label="Lock '+label+'" title="Lock"></button>' : '')+'</div>'+
     '<div class="wrow"><button type="button" aria-label="Decrease '+label+'">‹</button>'+
     '<div class="wheel" id="w_'+key+'" tabindex="0" role="spinbutton" aria-labelledby="l_'+key+'" aria-valuemin="'+min+'" aria-valuemax="'+vals.at(-1)+'"><div class="track"></div></div>'+
     '<button type="button" aria-label="Increase '+label+'">›</button></div>';
@@ -52,7 +53,18 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   w.addEventListener('pointercancel', () => { drag = null; w.style.scrollSnapType = ''; });
   dec.addEventListener('click', () => w.scrollBy({left:-IW, behavior:'smooth'}));
   inc.addEventListener('click', () => w.scrollBy({left:IW, behavior:'smooth'}));
-  refs[key] = set; set(S[key]);
+  const lk = d.querySelector('.lock');
+  if (lk){ const draw = () => { lk.innerHTML = LOCK_SVG(locks[key]); lk.setAttribute('aria-pressed', !!locks[key]); d.classList.toggle('locked', !!locks[key]); d.querySelector('.wrow').inert = !!locks[key]; };
+    lk.addEventListener('click', () => { locks[key] = !locks[key]; draw(); }); draw(); }
+  set.vals = vals; refs[key] = set; set(S[key]);
+}
+const LOCK_SVG = on => '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="'+(on ? 'M5 7V5a3 3 0 0 1 6 0v2' : 'M5 7V5a3 3 0 0 1 5.8-1')+'" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const LENS_KEYS = ['f','N','circle','k','mp','defocus'];
+const setLens = (k, v) => { if (!locks[k]) refs[k](v); };   // presets and cameras leave locked parameters in place
+function optimise(){
+  afStop(); refs.focus(S.dist);   // a best image starts with the lens focused on the target
+  const o = optimiseLens(locks, Object.fromEntries(LENS_KEYS.map(k => [k, refs[k].vals.slice()])));
+  S.noLens = false; for (const k of LENS_KEYS) setLens(k, o[k]); update();
 }
 
 function buildPresetButtons(){
@@ -88,24 +100,24 @@ function applySensor(key){
   PRESETS[0] = Object.assign({g:'Reference lens', name:'Reference '+sn.reference.f+' mm f/'+sn.reference.N+' ('+sn.short+')', note:'Baseline for comparison.'}, sn.reference);
   buildPresetButtons();
   const l = sn.def || sn.reference; S.noLens = false;   // a camera module starts with its own lens
-  refs.f(l.f); refs.N(l.N); refs.circle(l.circle); refs.k(l.k); refs.mp(l.mp);
+  setLens('f',l.f); setLens('N',l.N); setLens('circle',l.circle); setLens('k',l.k); setLens('mp',l.mp);
   $('#sensorSel').value = key; $('#sensorNote').textContent = sn.note + (sn.def ? '' : ' Distortion and image circle are estimates.');
   update();
 }
 function applyPreset(i){
   const p = PRESETS[i];
   S.noLens = false;   // choosing a lens puts one back
-  refs.f(p.f); refs.N(p.N); refs.circle(p.circle); refs.k(p.k); refs.mp(p.mp); update();
+  setLens('f',p.f); setLens('N',p.N); setLens('circle',p.circle); setLens('k',p.k); setLens('mp',p.mp); update();
 }
 const isActive = p => !S.noLens && p.f===S.f && p.N===S.N && p.circle===S.circle && p.k===S.k && p.mp===S.mp;
 function buildControls(){
   const L = $('#lensCtrls');
-  addCtrl(L,'f','Focal length',F_MIN,F_MAX,0.05,'mm',{info:'Lens-to-sensor distance at infinity focus. Longer = narrower view, bigger target.'});
-  addCtrl(L,'N','F-number',0.5,8,0.1,'f/',{dp:1, info:'Focal length / aperture diameter. Lower = more light, shallower depth of field.', more:[9,10,11,13,14,16,18,20,22,25,29,32,36,40,45,51,57,64,72,81,90,102,114,128,144,161,181,203,228,256]});   // third stops past f/8: openings small enough for a pinhole
-  addCtrl(L,'circle','Image circle',3,20,0.1,'mm',{dp:1,info:'Diameter of the image the lens projects. Must exceed the sensor diagonal or corners go dark.'});
-  addCtrl(L,'k','Distortion',-25,5,0.05,'%',{info:'Edge magnification error. Negative = barrel (bulges out), positive = pincushion.'});
-  addCtrl(L,'mp','Lens resolution',1,24,0.5,'MP',{dp:1,info:"Detail the lens can resolve. Below the sensor's MP, the lens limits sharpness."});
-  addCtrl(L,'defocus','Blur',0,20,0.5,'µm',{dp:1,info:'Extra blur spot size on the sensor, e.g. from focus error or tolerances.'});
+  addCtrl(L,'f','Focal length',F_MIN,F_MAX,0.05,'mm',{lock:1,info:'Lens-to-sensor distance at infinity focus. Longer = narrower view, bigger target.'});
+  addCtrl(L,'N','F-number',0.5,8,0.1,'f/',{dp:1, lock:1, info:'Focal length / aperture diameter. Lower = more light, shallower depth of field.', more:[9,10,11,13,14,16,18,20,22,25,29,32,36,40,45,51,57,64,72,81,90,102,114,128,144,161,181,203,228,256]});   // third stops past f/8: openings small enough for a pinhole
+  addCtrl(L,'circle','Image circle',3,20,0.1,'mm',{dp:1,lock:1,info:'Diameter of the image the lens projects. Must exceed the sensor diagonal or corners go dark.'});
+  addCtrl(L,'k','Distortion',-25,5,0.05,'%',{lock:1,info:'Edge magnification error. Negative = barrel (bulges out), positive = pincushion.'});
+  addCtrl(L,'mp','Lens resolution',1,24,0.5,'MP',{dp:1,lock:1,info:"Detail the lens can resolve. Below the sensor's MP, the lens limits sharpness."});
+  addCtrl(L,'defocus','Blur',0,20,0.5,'µm',{dp:1,lock:1,info:'Extra blur spot size on the sensor, e.g. from focus error or tolerances.'});
   const SC = $('#sensorCtrls');
   addCtrl(SC,'resW','Resolution width',320,8192,1,'px',{dp:0});
   addCtrl(SC,'resH','Resolution height',240,6144,1,'px',{dp:0});
@@ -132,6 +144,7 @@ function buildControls(){
   addCtrl(T,'objH','Target height',0.05,6,0.01,'m');
   addCtrl($('#focusCtrls'),'focus','Focus distance',0.5,300,0.1,'m',{log:true,dp:1});
   $('#w_focus').addEventListener('input', afStop);   // focusing by hand takes over from the motor
+  $('#optimise').addEventListener('click', optimise);
   $('#af').addEventListener('click', autofocus); $('#af2').addEventListener('click', autofocus);   // the same trigger beside the wheel and on the lens view
   buildPresetButtons();
   $('#cmp').addEventListener('click', e => { if (e.target.closest('a')) return; const tr = e.target.closest('tr[data-i]'); if (tr) applyPreset(+tr.dataset.i); });
@@ -237,7 +250,7 @@ applySensor(DEFAULT_SENSOR);
     if (!topDrag){ cv.style.cursor = onHandle(e) ? 'ew-resize' : 'default'; return; }
     const px = Math.min(cv.width-10, Math.max(topLayout.x0, toX(e)));
     const d = Math.min(300, topDrag.L, Math.max(0.5, Math.round((px - topLayout.x0)/topLayout.sc*10)/10));
-    if (d !== S.dist){ refs.dist(d); schedule(); }
+    if (d !== S.dist){ refs.dist(d); document.body.classList.add('opt'); schedule(); }   // moving the target turns on the lens optimiser
   });
   const end = () => { if (!topDrag) return; topDrag = null; cv.style.cursor = 'default'; update(); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
@@ -256,7 +269,7 @@ update();
       return;
     }
     const onLens = Math.abs(x-g.x) <= g.w && Math.abs(y-g.y) <= g.r;
-    if (onLens && e.type === 'pointerdown' && !e.button){
+    if (onLens && e.type === 'pointerdown' && !e.button && !locks.f){
       drag = {x, f:S.f}; try { cv.setPointerCapture(e.pointerId); } catch (err) {}
       e.preventDefault(); cv.style.cursor = 'grabbing'; return;
     }
