@@ -38,6 +38,7 @@ function drawTopFrame(c, A){   // A: animated geometry, eased toward c by topTic
   };
   wedge(A.stkH, muted, muted, [6,4]);
   wedge(A.selH, acc, acc, []);
+  if (A.selH < 179){ const h = rad(A.selH/2); ctx.strokeStyle = acc; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x0, cy, 56, -h, h); ctx.stroke(); }   // field of view arc; its value sits under the camera label
   ctx.textAlign = 'center';
   DORI.forEach(([n,v,col],i) => {
     const d = A.dori[i]; if (d > Dmax) return;
@@ -46,6 +47,8 @@ function drawTopFrame(c, A){   // A: animated geometry, eased toward c by topTic
   });
   ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(x0-12,cy-8); ctx.lineTo(x0,cy-4); ctx.lineTo(x0,cy+4); ctx.lineTo(x0-12,cy+8); ctx.closePath(); ctx.fill();
   ctx.textAlign = 'left'; ctx.fillStyle = muted; ctx.fillText('camera', 4, cy+22);
+  ctx.save(); ctx.font = '600 12px system-ui,sans-serif'; ctx.strokeStyle = css('--bg'); ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.fillStyle = ink;
+  ctx.strokeText(fx(c.sel.h,1)+'° FOV', 4, cy+38); ctx.fillText(fx(c.sel.h,1)+'° FOV', 4, cy+38); ctx.restore();   // halo: the wedge edge can cross it
   const w = 2*A.dist*Math.tan(rad(A.selH/2)), off = A.dist > Dmax, hx = X(Math.min(A.dist, Dmax));
   ctx.strokeStyle = acc2; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
   ctx.beginPath(); ctx.moveTo(hx,off?0:Y(w/2)); ctx.lineTo(hx,off?H-18:Y(-w/2)); ctx.stroke(); ctx.setLineDash([]);
