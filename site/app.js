@@ -55,14 +55,14 @@ function addCtrl(parent,key,label,min,max,step,unit,opt={}){
   inc.addEventListener('click', () => w.scrollBy({left:IW, behavior:'smooth'}));
   const lk = d.querySelector('.lock');
   if (lk){ const draw = () => { lk.innerHTML = LOCK_SVG(locks[key]); lk.setAttribute('aria-pressed', !!locks[key]); d.classList.toggle('locked', !!locks[key]); d.querySelector('.wrow').inert = !!locks[key]; };
-    lk.addEventListener('click', () => { locks[key] = !locks[key]; draw(); }); draw(); }
+    lk.addEventListener('click', () => { locks[key] = !locks[key]; draw(); update(); }); draw(); }
   set.vals = vals; refs[key] = set; set(S[key]);
 }
 const LOCK_SVG = on => '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="'+(on ? 'M5 7V5a3 3 0 0 1 6 0v2' : 'M5 7V5a3 3 0 0 1 5.8-1')+'" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 const LENS_KEYS = ['f','N','circle','k','mp','defocus'];
 const setLens = (k, v) => { if (!locks[k]) refs[k](v); };   // presets and cameras leave locked parameters in place
 function optimise(){
-  afStop(); refs.focus(S.dist);   // a best image starts with the lens focused on the target
+  afStop(); setLens('focus', S.dist);   // a best image starts with the lens focused on the target, unless focus is locked
   const o = optimiseLens(locks, Object.fromEntries(LENS_KEYS.map(k => [k, refs[k].vals.slice()])));
   S.noLens = false; for (const k of LENS_KEYS) setLens(k, o[k]); update();
 }
@@ -95,7 +95,7 @@ function autofocus(){
 function applySensor(key){
   const sn = SENSORS[key]; if (!sn) return;
   afStop();
-  refs.resW(sn.w); refs.resH(sn.h); refs.pitch(sn.pitch); refs.focus(sn.focus ?? DEF.focus);
+  refs.resW(sn.w); refs.resH(sn.h); refs.pitch(sn.pitch); setLens('focus', sn.focus ?? DEF.focus);
   Object.assign(STOCK, sn.reference);
   PRESETS[0] = Object.assign({g:'Reference lens', name:'Reference '+sn.reference.f+' mm f/'+sn.reference.N+' ('+sn.short+')', note:'Baseline for comparison.'}, sn.reference);
   buildPresetButtons();
@@ -142,7 +142,7 @@ function buildControls(){
   addCtrl(T,'dist','Target distance',0.5,300,0.1,'m',{log:true,dp:1});
   addCtrl(T,'objW','Target width',0.05,6,0.01,'m');
   addCtrl(T,'objH','Target height',0.05,6,0.01,'m');
-  addCtrl($('#focusCtrls'),'focus','Focus distance',0.5,300,0.1,'m',{log:true,dp:1});
+  addCtrl($('#focusCtrls'),'focus','Focus distance',0.5,300,0.1,'m',{log:true,dp:1,lock:1});
   $('#w_focus').addEventListener('input', afStop);   // focusing by hand takes over from the motor
   $('#optimise').addEventListener('click', optimise);
   $('#af').addEventListener('click', autofocus); $('#af2').addEventListener('click', autofocus);   // the same trigger beside the wheel and on the lens view
@@ -221,7 +221,7 @@ function renderCompare(c){
 /* ---------- update ---------- */
 function update(){
   SENSOR_PX.w = S.resW; SENSOR_PX.h = S.resH;
-  $('#afRow').hidden = $('#af2').hidden = !SENSORS[$('#sensorSel').value]?.af; $('#af').disabled = $('#af2').disabled = S.noLens;
+  $('#afRow').hidden = $('#af2').hidden = !SENSORS[$('#sensorSel').value]?.af; $('#af').disabled = $('#af2').disabled = S.noLens || !!locks.focus;
   $('#afNote').textContent = afRaf ? 'Focusing: the motor is moving the lens.' : S.focus === S.dist ? 'Focused on the target. Autofocus is off, so the lens stays there if the target moves.'
     : 'Autofocus is off: the lens stays focused at '+S.focus+' m until triggered.';
   document.querySelectorAll('.referenceName').forEach(e => { e.textContent = STOCK.f+' mm f/'+STOCK.N; });
