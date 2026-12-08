@@ -139,7 +139,7 @@ function drawSceneFrame(cv, {f, k, circle, dist, ...sd}){
   };
   people.forEach(p => person(p.X, p.Z, p.t ? '#e03131' : '#23303f', p.t));
   const R = circle/2*sc;
-  const g = ctx.createRadialGradient(W/2,H/2,Math.max(0,R*0.9),W/2,H/2,R);
+  const g = ctx.createRadialGradient(W/2,H/2,R*0.98,W/2,H/2,R*1.03);   // dark only past the image circle, with a short soft edge: a circle that covers the sensor leaves clean corners
   g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,1)');
   ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
   if (circle < sd.d - 0.15){
